@@ -332,10 +332,14 @@ void DccRecvThread::run()
 			}
 		}
 
-		bool bCanRead;
+		bool bCanRead = false;
 		bool bDummy;
 
-		if(kvi_select(m_fd, &bCanRead, &bDummy, 15000))
+#ifdef COMPILE_SSL_SUPPORT
+		// OpenSSL can have decrypted data even when the socket is not readable.
+		bCanRead = m_pSSL && m_pSSL->hasPendingData();
+#endif
+		if(bCanRead || kvi_select(m_fd, &bCanRead, &bDummy, 15000))
 		{
 			// reset sleep time
 
@@ -423,21 +427,23 @@ void DccRecvThread::run()
 								break;
 						}
 
-						// now take care of short reads
-						iShortReadQuantifier += ((KVI_DCC_RECV_75PERCENTOF_BLOCK_SIZE - readLen) / 42);
-						if(iShortReadQuantifier > 10)
+						// TLS reads can return a complete record smaller than the buffer.
+#ifdef COMPILE_SSL_SUPPORT
+						if(!m_pSSL)
+#endif
 						{
-							// we're having short reads.. sleep a while
-							// but don't allow it to go too high: 0.45 sec is really a lot
-							if(iShortReadQuantifier > 500)
-								iShortReadQuantifier = 500;
-							msleep(iShortReadQuantifier);
-						}
-						else
-						{
-							// don't allow it to go too low
-							if(iShortReadQuantifier < -500)
-								iShortReadQuantifier = -500;
+							iShortReadQuantifier += ((KVI_DCC_RECV_75PERCENTOF_BLOCK_SIZE - readLen) / 42);
+							if(iShortReadQuantifier > 10)
+							{
+								if(iShortReadQuantifier > 500)
+									iShortReadQuantifier = 500;
+								msleep(iShortReadQuantifier);
+							}
+							else
+							{
+								if(iShortReadQuantifier < -500)
+									iShortReadQuantifier = -500;
+							}
 						}
 					}
 					else
