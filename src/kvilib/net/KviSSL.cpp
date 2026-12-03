@@ -564,6 +564,11 @@ KviSSL::Result KviSSL::connectOrAcceptError(int ret)
 	return UnknownError;
 }
 
+bool KviSSL::hasPendingData() const
+{
+	return m_pSSL && SSL_pending(m_pSSL) > 0;
+}
+
 int KviSSL::read(char * buffer, int len)
 {
 	int iReceived = SSL_read(m_pSSL, buffer, len);

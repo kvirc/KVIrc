@@ -185,6 +185,7 @@ public:
 	bool enableADHCiphers();
 	KviSSL::Result connect();
 	KviSSL::Result accept();
+	bool hasPendingData() const;
 	int read(char * buffer, int len);
 	int write(const char * buffer, int len);
 	// SSL ERRORS
