@@ -139,6 +139,7 @@ namespace KviControlCodes
 		LightViolet = 13,  /**< Light violet */
 		DarkGray = 14,     /**< Dark gray */
 		LightGray = 15,    /**< Light gray */
+		Default = 99,      /**< Default color, resets to the default foreground or background */
 		Transparent = 100, /**< Transparent, non standard color code for KviIrcView */
 		NoChange = 101     /**< No change, non standard color code for KviIrcView */
 	};
