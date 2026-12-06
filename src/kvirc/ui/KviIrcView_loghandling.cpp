@@ -53,32 +53,82 @@ void KviIrcView::stopLogging()
 		m_pLogFile->close();
 #ifdef COMPILE_ZLIB_SUPPORT
 		if(KVI_OPTION_BOOL(KviOption_boolGzipLogs))
-		{
-			if(m_pLogFile->open(QIODevice::ReadOnly))
-			{
-				QByteArray bytes;
-				bytes = m_pLogFile->readAll();
-				m_pLogFile->close();
-				QFileInfo fi(*m_pLogFile);
-				QString szFname = fi.absolutePath() + QString("/") + fi.completeBaseName();
-				gzFile file = gzopen(szFname.toUtf8().data(), "ab9");
-				if(file)
-				{
-					gzwrite(file, bytes.data(), bytes.size());
-					gzclose(file);
-					m_pLogFile->remove();
-				}
-				else
-				{
-					qDebug("Can't open compressed stream");
-				}
-			}
-		}
+			compressLogFile();
 #endif
 		delete m_pLogFile;
 		m_pLogFile = nullptr;
 	}
 }
+
+#ifdef COMPILE_ZLIB_SUPPORT
+// Moves the contents of the (closed) temporary log file to the compressed log.
+// The compressed log is rewritten as a single gzip stream: appending a new
+// stream on each flush gives almost no compression and, for low traffic
+// windows, archives larger than the log data itself (#2353)
+bool KviIrcView::compressLogFile()
+{
+	if(!m_pLogFile->open(QIODevice::ReadOnly))
+		return false;
+
+	QByteArray bytes = m_pLogFile->readAll();
+	m_pLogFile->close();
+
+	QFileInfo fi(*m_pLogFile);
+	QString szFname = fi.absolutePath() + QString("/") + fi.completeBaseName();
+
+	QByteArray data;
+	if(QFile::exists(szFname))
+	{
+		// gzread() transparently reads all the concatenated streams written by older versions
+		gzFile in = gzopen(szFname.toUtf8().data(), "rb");
+		if(!in)
+		{
+			qDebug("Can't open compressed stream");
+			return false;
+		}
+
+		char buffer[16384];
+		int iLen;
+		while((iLen = gzread(in, buffer, sizeof(buffer))) > 0)
+			data.append(buffer, iLen);
+		gzclose(in);
+
+		if(iLen < 0)
+		{
+			qDebug("Can't read compressed stream");
+			return false;
+		}
+	}
+	data.append(bytes);
+
+	QString szNewFname = szFname + ".new";
+	gzFile out = gzopen(szNewFname.toUtf8().data(), "wb9");
+	if(!out)
+	{
+		qDebug("Can't open compressed stream");
+		return false;
+	}
+
+	bool bOk = (gzwrite(out, data.data(), data.size()) == data.size());
+	bOk = (gzclose(out) == Z_OK) && bOk;
+	if(!bOk)
+	{
+		qDebug("Can't write compressed stream");
+		QFile::remove(szNewFname);
+		return false;
+	}
+
+	QFile::remove(szFname);
+	if(!QFile::rename(szNewFname, szFname))
+	{
+		qDebug("Can't rename compressed stream");
+		return false;
+	}
+
+	m_pLogFile->remove();
+	return true;
+}
+#endif
 
 void KviIrcView::getLogFileName(QString & buffer)
 {
@@ -107,25 +157,7 @@ void KviIrcView::flushLog()
 		if(KVI_OPTION_BOOL(KviOption_boolGzipLogs))
 		{
 			m_pLogFile->close();
-			if(m_pLogFile->open(QIODevice::ReadOnly))
-			{
-				QByteArray bytes;
-				bytes = m_pLogFile->readAll();
-				m_pLogFile->close();
-				QFileInfo fi(*m_pLogFile);
-				QString szFname = fi.absolutePath() + QString("/") + fi.completeBaseName();
-				gzFile file = gzopen(szFname.toUtf8().data(), "ab9");
-				if(file)
-				{
-					gzwrite(file, bytes.data(), bytes.size());
-					gzclose(file);
-					m_pLogFile->remove();
-				}
-				else
-				{
-					qDebug("Can't open compressed stream");
-				}
-			}
+			compressLogFile();
 			[[maybe_unused]] const bool reopened = m_pLogFile->open(QIODevice::Append | QIODevice::WriteOnly);
 		}
 		else
