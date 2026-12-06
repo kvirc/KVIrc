@@ -598,7 +598,12 @@ void KviWindow::saveProperties(KviConfigurationFile * pCfg)
 	if(m_pInput)
 	{
 		pCfg->writeEntry("inputToolButtonsHidden", m_pInput->isButtonsHidden());
-		pCfg->writeEntry("commandLineIsUserFriendly", m_pInput->isUserFriendly());
+		// store only the non-default commandline mode, so that changing
+		// the global default option still affects this window (#2756)
+		if(m_pInput->isUserFriendly() != KVI_OPTION_BOOL(KviOption_boolCommandlineInUserFriendlyModeByDefault))
+			pCfg->writeEntry("commandLineIsUserFriendly", m_pInput->isUserFriendly());
+		else
+			pCfg->clearKey("commandLineIsUserFriendly");
 	}
 
 	/*
