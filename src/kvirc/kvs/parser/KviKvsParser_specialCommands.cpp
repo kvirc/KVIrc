@@ -582,8 +582,16 @@ KviKvsTreeNodeCommand * KviKvsParser::parseSpecialCommandClass()
 		{
 			KVSP_skipChar;
 			const QChar * pReminderBegin = KVSP_curCharPointer;
-			while((!(KVSP_curCharIsEndOfBuffer)) && (KVSP_curCharUnicode != ')'))
+			// allow balanced parentheses inside the reminder (#2211)
+			int iParenthesisLevel = 0;
+			while((!(KVSP_curCharIsEndOfBuffer)) && ((KVSP_curCharUnicode != ')') || (iParenthesisLevel > 0)))
+			{
+				if(KVSP_curCharUnicode == '(')
+					iParenthesisLevel++;
+				else if(KVSP_curCharUnicode == ')')
+					iParenthesisLevel--;
 				KVSP_skipChar;
+			}
 
 			if(KVSP_curCharIsEndOfBuffer)
 			{
