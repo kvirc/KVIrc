@@ -563,11 +563,11 @@ void KviIrcView::mouseReleaseEvent(QMouseEvent * e)
 							}
 							else
 							{
-								if(initChar <= (pC->iTextStart + pC->iTextLen))
+								if(initChar < (pC->iTextStart + pC->iTextLen))
 								{
 									//starts in this chunk
 									addControlCharacter(pC, szSelectionText);
-									if(endChar >= (pC->iTextLen + pC->iTextLen))
+									if(endChar >= (pC->iTextStart + pC->iTextLen))
 									{
 										//don't end in this chunk
 										szSelectionText.append(tempLine->szText.mid(initChar, pC->iTextLen - (initChar - pC->iTextStart)));
@@ -607,7 +607,7 @@ void KviIrcView::mouseReleaseEvent(QMouseEvent * e)
 							}
 							else
 							{
-								if(initChar <= (pC->iTextStart + pC->iTextLen))
+								if(initChar < (pC->iTextStart + pC->iTextLen))
 								{
 									//starts in this chunk
 									addControlCharacter(pC, szSelectionText);
