@@ -1919,6 +1919,47 @@ void KviApplication::addRecentServer(const QString & szServer)
 	merge_to_stringlist_option(szServer, KviOption_stringlistRecentServers, KVI_MAX_RECENT_SERVERS);
 }
 
+// Helper for KviApplication::fillRecentServersPopup()
+// Builds the menu label of a recent server url: the description of the matching
+// server in the server database (or its network name) followed by the url.
+// Falls back to the plain url if there is no match or the match is ambiguous.
+static QString recent_server_label(const QString & szUrl)
+{
+	KviIrcUrlParts urlParts;
+	KviIrcUrl::split(szUrl, urlParts);
+	if(urlParts.iError & KviIrcUrl::InvalidUrl)
+		return szUrl;
+
+	QString szName;
+	KviPointerHashTableIterator<QString, KviIrcNetwork> it(*(g_pServerDataBase->recordDict()));
+	while(KviIrcNetwork * pNetwork = it.current())
+	{
+		for(KviIrcServer * pServer = pNetwork->serverList()->first(); pServer; pServer = pNetwork->serverList()->next())
+		{
+			if(!KviQString::equalCI(pServer->hostName(), urlParts.szHost))
+				continue;
+			if((pServer->port() != urlParts.iPort) || (pServer->useSSL() != urlParts.bSsl))
+				continue;
+
+			QString szCandidate = pServer->description().isEmpty() ? pNetwork->name() : pServer->description();
+			if(szCandidate.isEmpty())
+				continue;
+			// several entries with different names (e.g. a bouncer): don't guess
+			if(!szName.isEmpty() && szName != szCandidate)
+				return szUrl;
+			szName = szCandidate;
+		}
+		++it;
+	}
+
+	if(szName.isEmpty())
+		return szUrl;
+
+	// a single '&' would be shown as a shortcut marker in the menu
+	szName.replace(QLatin1String("&"), QLatin1String("&&"));
+	return QString("%1 (%2)").arg(szName, szUrl);
+}
+
 void KviApplication::fillRecentServersPopup(QMenu * pMenu)
 {
 	// FIXME: #warning "MAYBE DISABLE THE SERVERS THAT WE ARE ALREADY CONNECTED TO ?"
@@ -1927,7 +1968,9 @@ void KviApplication::fillRecentServersPopup(QMenu * pMenu)
 	{
 		if(it == "")
 			continue;
-		pMenu->addAction(*(g_pIconManager->getSmallIcon(KviIconManager::Server)), it);
+		// the label may contain the server description: keep the url in the data
+		QAction * pAction = pMenu->addAction(*(g_pIconManager->getSmallIcon(KviIconManager::Server)), recent_server_label(it));
+		pAction->setData(it);
 	}
 }
 
