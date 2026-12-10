@@ -92,6 +92,7 @@ KviRegisteredUsersListView::KviRegisteredUsersListView(QWidget * par)
 	setSelectionMode(QAbstractItemView::ExtendedSelection);
 	setRootIsDecorated(true);
 	setSortingEnabled(true);
+	sortByColumn(0, Qt::AscendingOrder);
 
 	setToolTip(__tr2qs_ctx("This is the list of registered users. "
 	                       "KVIrc can automatically recognize and associate properties to them.<br>"
@@ -145,16 +146,12 @@ RegisteredUsersDialogItem::RegisteredUsersDialogItem(QTreeWidgetItem * par, KviR
 	t += "</font>";
 	m_pText.setHtml(t);
 	m_pText.setTextWidth(-1);
-	// 	setText(0,t);
+	// not painted (the delegate draws m_pText), but used for sorting
+	setText(0, u->name());
 }
 
 RegisteredUsersDialogItem::~RegisteredUsersDialogItem()
     = default;
-
-QString RegisteredUsersDialogItem::key(int, bool) const
-{
-	return m_pUser->name();
-}
 
 void RegisteredUsersDialogItemDelegate::paint(QPainter * p, const QStyleOptionViewItem & option, const QModelIndex & index) const
 {
@@ -242,11 +239,17 @@ RegisteredUsersDialog::RegisteredUsersDialog(QWidget * par)
 	connect(m_pListView, SIGNAL(itemPressed(QTreeWidgetItem *, int)), this, SLOT(itemPressed(QTreeWidgetItem *, int)));
 	connect(m_pListView, SIGNAL(itemDoubleClicked(QTreeWidgetItem *, int)), this, SLOT(itemDoubleClicked(QTreeWidgetItem *, int)));
 
-	g->addWidget(m_pListView, 0, 0, 2, 2);
+	m_pFilterEdit = new QLineEdit(this);
+	m_pFilterEdit->setPlaceholderText(__tr2qs_ctx("Filter users by name", "register"));
+	m_pFilterEdit->setClearButtonEnabled(true);
+	connect(m_pFilterEdit, SIGNAL(textChanged(const QString &)), this, SLOT(filterTextChanged(const QString &)));
+	g->addWidget(m_pFilterEdit, 0, 0, 1, 2);
+
+	g->addWidget(m_pListView, 1, 0, 2, 2);
 
 	KviTalVBox * vbox = new KviTalVBox(this);
 	vbox->setSpacing(4);
-	g->addWidget(vbox, 0, 2);
+	g->addWidget(vbox, 1, 2);
 
 	m_pWizardAddButton = new QPushButton(__tr2qs_ctx("Add Wizard...", "register"), vbox);
 	connect(m_pWizardAddButton, SIGNAL(clicked()), this, SLOT(addWizardClicked()));
@@ -296,7 +299,7 @@ RegisteredUsersDialog::RegisteredUsersDialog(QWidget * par)
 
 	KviTalHBox * hbox = new KviTalHBox(this);
 	hbox->setSpacing(4);
-	g->addWidget(hbox, 3, 1, 1, 2);
+	g->addWidget(hbox, 4, 1, 1, 2);
 
 	QPushButton * b;
 
@@ -310,9 +313,9 @@ RegisteredUsersDialog::RegisteredUsersDialog(QWidget * par)
 	b->setIcon(*(g_pIconManager->getSmallIcon(KviIconManager::Discard)));
 	//b->setMinimumWidth(120);
 
-	g->addItem(new QSpacerItem(0, 15), 2, 0);
+	g->addItem(new QSpacerItem(0, 15), 3, 0);
 	g->setColumnStretch(0, 1);
-	g->setRowStretch(1, 1);
+	g->setRowStretch(2, 1);
 
 	connect(m_pListView, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
 	connect(m_pListView, SIGNAL(rightButtonPressed(QTreeWidgetItem *, QPoint)), this, SLOT(rightButtonPressed(QTreeWidgetItem *, QPoint)));
@@ -555,6 +558,37 @@ void RegisteredUsersDialog::fillList()
 	{
 		m_pListView->topLevelItem(0)->setSelected(true);
 		m_pListView->setCurrentItem(m_pListView->topLevelItem(0));
+	}
+	applyFilter();
+}
+
+void RegisteredUsersDialog::filterTextChanged(const QString &)
+{
+	applyFilter();
+}
+
+void RegisteredUsersDialog::applyFilter()
+{
+	QString szFilter = m_pFilterEdit->text().trimmed();
+
+	for(int c = 0; c < m_pListView->topLevelItemCount(); c++)
+	{
+		QTreeWidgetItem * pGroup = m_pListView->topLevelItem(c);
+		bool bGroupHasMatches = false;
+		for(int d = 0; d < pGroup->childCount(); d++)
+		{
+			QTreeWidgetItem * pUser = pGroup->child(d);
+			bool bMatches = szFilter.isEmpty() || pUser->text(0).contains(szFilter, Qt::CaseInsensitive);
+			if(!bMatches)
+				pUser->setSelected(false); // never act on users that can't be seen
+			pUser->setHidden(!bMatches);
+			if(bMatches)
+				bGroupHasMatches = true;
+		}
+		bool bShowGroup = szFilter.isEmpty() || bGroupHasMatches;
+		if(!bShowGroup)
+			pGroup->setSelected(false);
+		pGroup->setHidden(!bShowGroup);
 	}
 }
 
@@ -847,6 +881,7 @@ succesfull_export:
 void RegisteredUsersDialog::selectAllClicked()
 {
 	m_pListView->selectAll();
+	applyFilter(); // deselects the users hidden by the filter
 }
 
 void RegisteredUsersDialog::importClicked()
