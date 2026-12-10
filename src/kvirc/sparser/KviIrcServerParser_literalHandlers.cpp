@@ -1174,7 +1174,7 @@ void KviIrcServerParser::parseLiteralPrivmsg(KviIrcMessage * msg)
 
 				if(KVI_OPTION_BOOL(KviOption_boolVerboseIgnore))
 				{
-					console->output(KVI_OUT_IGNORE, msg->serverTime(), __tr2qs("Ignoring channel-PRIVMSG from \r!nc\r%Q\r [%Q@\r!h\r%Q\r]: %Q"), &szSourceNick, &szSourceUser, &szSourceHost, &szMsg);
+					console->output(KVI_OUT_IGNORE, msg->serverTime(), __tr2qs("Ignoring channel-PRIVMSG to \r!c\r%Q\r from \r!nc\r%Q\r [%Q@\r!h\r%Q\r]: %Q"), &szTarget, &szSourceNick, &szSourceUser, &szSourceHost, &szMsg);
 				}
 				return;
 			}
@@ -1290,7 +1290,10 @@ void KviIrcServerParser::parseLiteralNotice(KviIrcMessage * msg)
 			if(KVI_OPTION_BOOL(KviOption_boolVerboseIgnore))
 			{
 				QString szMsg = msg->connection()->decodeText(msg->safeTrailing());
-				console->output(KVI_OUT_IGNORE, msg->serverTime(), __tr2qs("Ignoring NOTICE from \r!nc\r%Q\r [%Q@\r!h\r%Q\r]: %Q"), &szNick, &szUser, &szHost, &szMsg);
+				if(msg->connection()->findChannel(szTarget))
+					console->output(KVI_OUT_IGNORE, msg->serverTime(), __tr2qs("Ignoring channel-NOTICE to \r!c\r%Q\r from \r!nc\r%Q\r [%Q@\r!h\r%Q\r]: %Q"), &szTarget, &szNick, &szUser, &szHost, &szMsg);
+				else
+					console->output(KVI_OUT_IGNORE, msg->serverTime(), __tr2qs("Ignoring NOTICE from \r!nc\r%Q\r [%Q@\r!h\r%Q\r]: %Q"), &szNick, &szUser, &szHost, &szMsg);
 			}
 			return;
 		}
