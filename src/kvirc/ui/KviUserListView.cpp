@@ -1759,6 +1759,28 @@ void KviUserListView::maybeTip(KviUserListToolTip * pTip, const QPoint & pnt)
 				szBuffer += "</font></td></tr>";
 			}
 
+			// show the highest channel rank as text too: the icon alone isn't always clear
+			QString szRank;
+			if(pEntry->m_iFlags & KviIrcUserEntry::ChanOwner)
+				szRank = __tr2qs("%1 is a channel <b>owner</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::ChanAdmin)
+				szRank = __tr2qs("%1 is a channel <b>administrator</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::Op)
+				szRank = __tr2qs("%1 is a channel <b>operator</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::HalfOp)
+				szRank = __tr2qs("%1 is a channel <b>half-operator</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::Voice)
+				szRank = __tr2qs("%1 is <b>voiced</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::UserOp)
+				szRank = __tr2qs("%1 is a channel <b>user-operator</b>").arg(pEntry->m_szNick);
+
+			if(!szRank.isEmpty())
+			{
+				szBuffer += R"(<tr><td bgcolor="#E0E0E0"><font color="#000000">)";
+				szBuffer += szRank;
+				szBuffer += "</font></td></tr>";
+			}
+
 			if(pEntry->m_pGlobalData->isIrcOp())
 			{
 				szBuffer += R"(<tr><td bgcolor="#E0E0E0"><font color="#000000">)";
