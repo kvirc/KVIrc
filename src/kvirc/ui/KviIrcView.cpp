@@ -1223,8 +1223,15 @@ void KviIrcView::paintEvent(QPaintEvent * p)
 					case KviControlCodes::Color:
 						if(block->pChunk->colors.fore != KviControlCodes::NoChange)
 						{
-							curFore = block->pChunk->colors.fore;
-							if(block->pChunk->colors.back != KviControlCodes::NoChange)
+							// color 99 means "default color" (#1337)
+							if(block->pChunk->colors.fore == KviControlCodes::Default)
+								curFore = defaultFore;
+							else
+								curFore = block->pChunk->colors.fore;
+
+							if(block->pChunk->colors.back == KviControlCodes::Default)
+								curBack = defaultBack;
+							else if(block->pChunk->colors.back != KviControlCodes::NoChange)
 								curBack = block->pChunk->colors.back;
 						}
 						else
