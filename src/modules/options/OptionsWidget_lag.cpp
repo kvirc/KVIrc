@@ -67,6 +67,22 @@ OptionsWidget_lag::OptionsWidget_lag(QWidget * parent)
 	mergeTip(pShow, __tr2qs_ctx("This makes the IRC context display applet show the current lag after the user's nickname (in seconds)", "options"));
 
 	connect(pUse, SIGNAL(toggled(bool)), pShow, SLOT(setEnabled(bool)));
+
+	KviBoolSelector * pDrop = addBoolSelector(g, __tr2qs_ctx("Drop connection if the server stops replying", "options"), KviOption_boolDropConnectionOnLagTimeout,
+		KVI_OPTION_BOOL(KviOption_boolUseLagMeterEngine));
+	mergeTip(pDrop, __tr2qs_ctx("This makes KVIrc close the connection when the server doesn't reply "
+	                            "to the lag probes for the time below. A connection can die without being closed, "
+	                            "for example after the computer was suspended; dropping it lets KVIrc "
+	                            "reconnect if automatic reconnection is enabled.", "options"));
+
+	KviUIntSelector * pTimeout = addUIntSelector(g, __tr2qs_ctx("Maximum time without a reply:", "options"), KviOption_uintLagTimeout, 30, 3600, 180,
+		KVI_OPTION_BOOL(KviOption_boolUseLagMeterEngine) && KVI_OPTION_BOOL(KviOption_boolDropConnectionOnLagTimeout));
+	pTimeout->setSuffix(__tr2qs_ctx(" sec", "options"));
+	mergeTip(pTimeout, __tr2qs_ctx("The time is counted from the first lag probe that got no reply, "
+	                               "which is sent when the lag meter hasn't had a reply for a while.", "options"));
+
+	connect(pUse, SIGNAL(toggled(bool)), pDrop, SLOT(setEnabled(bool)));
+	connect(pDrop, SIGNAL(toggled(bool)), pTimeout, SLOT(setEnabled(bool)));
 	connect(pUse, SIGNAL(toggled(bool)), g, SLOT(setEnabled(bool)));
 
 	addRowSpacer(0, 2, 0, 2);

@@ -111,6 +111,22 @@ void KviLagMeter::timerEvent(QTimerEvent *)
 	struct timeval tv;
 	kvi_gettimeofday(&tv);
 	unsigned int uDiff = tv.tv_sec - m_tLastCompleted;
+
+	// our own probes got no reply for too long: the connection is most
+	// likely dead (e.g. after a suspend) so drop it and let the reconnect logic act
+	if(KVI_OPTION_BOOL(KviOption_boolDropConnectionOnLagTimeout) && (m_tFirstOwnCheck > 0))
+	{
+		if((unsigned int)(tv.tv_sec - m_tFirstOwnCheck) >= KVI_OPTION_UINT(KviOption_uintLagTimeout))
+		{
+			m_pConnection->console()->output(KVI_OUT_SYSTEMWARNING,
+			    __tr2qs("The server didn't reply to the lag probes for %u seconds: dropping the connection"),
+			    (unsigned int)(tv.tv_sec - m_tFirstOwnCheck));
+			// same as /quit -f -u: it's an unexpected disconnect, so reconnecting is allowed
+			m_pConnection->context()->terminateConnectionRequest(true, QString(), true);
+			return; // the connection and this object may be dead now
+		}
+	}
+
 	unsigned int uHeartbeat = KVI_OPTION_UINT(KviOption_uintLagMeterHeartbeat) / 1000;
 	if(uHeartbeat < 2)
 		uHeartbeat = 2;
