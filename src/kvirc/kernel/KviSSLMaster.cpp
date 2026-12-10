@@ -163,6 +163,27 @@ namespace KviSSLMaster
 				break;
 			}
 		}
+		else if(KVI_OPTION_BOOL(KviOption_boolUseSSLCertificate))
+		{
+			// No separate private key file: the certificate file may hold
+			// the private key too (a single PEM with both blocks)
+			if(s->usePrivateKeyFile(
+			       KVI_OPTION_STRING(KviOption_stringSSLCertificatePath),
+			       KVI_OPTION_STRING(KviOption_stringSSLCertificatePass))
+			    == KviSSL::Success)
+			{
+				if(wnd)
+					wnd->output(KVI_OUT_SSL, __tr2qs("[%s]: [SSL]: Using private key from certificate file %s"), contextString, KVI_OPTION_STRING(KviOption_stringSSLCertificatePath).toUtf8().data());
+			}
+			else
+			{
+				// no key in there: keep the old behaviour and don't report it
+				KviCString buffer;
+				while(s->getLastErrorString(buffer))
+				{
+				}
+			}
+		}
 
 		if(!s->initSocket(sock))
 		{
