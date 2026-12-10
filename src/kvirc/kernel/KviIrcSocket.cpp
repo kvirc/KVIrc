@@ -538,6 +538,18 @@ void KviIrcSocket::enterSSLMode()
 		return;
 	}
 	setState(SSLHandshake);
+
+	// the handshake can stall too (#2396): the connect timeout timer
+	// has already been killed, so set up a new one for the handshake
+	if(m_pTimeoutTimer)
+		delete m_pTimeoutTimer;
+
+	m_pTimeoutTimer = new QTimer();
+	QObject::connect(m_pTimeoutTimer, SIGNAL(timeout()), this, SLOT(connectionTimedOut()));
+	m_pTimeoutTimer->setSingleShot(true);
+	m_pTimeoutTimer->setInterval(KVI_OPTION_UINT(KviOption_uintIrcSocketTimeout) * 1000);
+	m_pTimeoutTimer->start();
+
 	doSSLHandshake(0);
 }
 #endif //COMPILE_SSL_SUPPORT
@@ -1432,6 +1444,12 @@ void KviIrcSocket::linkUp()
 		return; // ops...disconnected in setState() ????
 
 	// OK.. it seems that we're really up and running now!
+	if(m_pTimeoutTimer)
+	{
+		delete m_pTimeoutTimer;
+		m_pTimeoutTimer = nullptr;
+	}
+
 	if(m_pWsn)
 	{
 		delete m_pWsn;
