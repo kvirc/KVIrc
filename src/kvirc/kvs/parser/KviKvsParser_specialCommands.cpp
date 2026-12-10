@@ -1639,15 +1639,27 @@ KviKvsTreeNodeCommand * KviKvsParser::parseSpecialCommandSwitch()
 			return nullptr;
 		}
 
-		KviKvsTreeNodeInstruction * pInstruction = parseInstruction();
-		if(!pInstruction)
+		// a label directly followed by another label has an empty instruction:
+		// with -p this lets several labels share the same instructions, like in C (#2392)
+		const QChar * pNextLabelEnd = KVSP_curCharPointer;
+		while(pNextLabelEnd->isLetter())
+			pNextLabelEnd++;
+		QString szNextLabelLow = QString(KVSP_curCharPointer, pNextLabelEnd - KVSP_curCharPointer).toLower();
+		bool bEmptyInstruction = (szNextLabelLow == "case") || (szNextLabelLow == "match") || (szNextLabelLow == "regexp") || (szNextLabelLow == "default");
+
+		KviKvsTreeNodeInstruction * pInstruction = nullptr;
+		if(!bEmptyInstruction)
 		{
-			// may be an empty instruction
-			if(error())
+			pInstruction = parseInstruction();
+			if(!pInstruction)
 			{
-				delete pSwitch;
-				delete pLabel;
-				return nullptr;
+				// may be an empty instruction
+				if(error())
+				{
+					delete pSwitch;
+					delete pLabel;
+					return nullptr;
+				}
 			}
 		}
 
