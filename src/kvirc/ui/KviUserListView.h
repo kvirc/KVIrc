@@ -744,6 +744,20 @@ public:
 	*/
 	void completeNickBashLike(const QString & szBegin, std::vector<QString> & pList, bool bAppendMask);
 
+private:
+	/**
+	* \brief Completes our own nickname in query windows
+	*
+	* Our own nickname is not part of the query user list, so this is
+	* used as a fallback by the other completion functions
+	* \param szBegin The starting of the nick
+	* \param szSkipAfter The last completed nick
+	* \param szBuffer The buffer where to store the data
+	* \param bAppendMask Whether to append the complete mask
+	* \return bool
+	*/
+	bool completeOwnNick(const QString & szBegin, const QString & szSkipAfter, QString & szBuffer, bool bAppendMask);
+
 protected:
 	/**
 	* \brief Checks if user activated tooltips over the userlist
