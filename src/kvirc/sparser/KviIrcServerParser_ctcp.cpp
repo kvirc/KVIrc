@@ -821,6 +821,13 @@ void KviIrcServerParser::parseCtcpRequest(KviCtcpMessage * msg)
 			// "znc.in/self-message" capability: Handle a replayed message from ourselves to someone else.
 			return;
 		}
+
+		if(msg->msg->isChatHistory())
+		{
+			// Old request replayed from the server history: never reply to it
+			// and never act on it (think of DCC offers).
+			return;
+		}
 	}
 
 	if(msg->szTag == "DCC" || msg->szTag == "XDCC" || msg->szTag == "TDCC") // is dcc request

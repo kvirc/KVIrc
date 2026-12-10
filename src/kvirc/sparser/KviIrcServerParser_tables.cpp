@@ -47,6 +47,7 @@ KviLiteralMessageParseStruct KviIrcServerParser::m_literalParseProcTable[] = {
 	{ "PONG"         , PTM(parseLiteralPong)         },
 	{ "PRIVMSG"      , PTM(parseLiteralPrivmsg)      },
 	{ "QUIT"         , PTM(parseLiteralQuit)         },
+	{ "TAGMSG"       , PTM(parseLiteralTagmsg)       },
 	{ "TOPIC"        , PTM(parseLiteralTopic)        },
 	{ "WALLOPS"      , PTM(parseLiteralWallops)      },
 	{ nullptr        , nullptr                       }

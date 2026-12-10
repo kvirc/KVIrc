@@ -24,6 +24,7 @@
 
 #include "KviIrcMessage.h"
 #include "KviIrcConnection.h"
+#include "KviIrcConnectionStateData.h"
 #include "KviKvsHash.h"
 
 KviIrcMessage::KviIrcMessage(const char * message, KviIrcConnection * pConnection)
@@ -278,6 +279,14 @@ QString * KviIrcMessage::messageTagPtr(const QString & szTag)
 	if(i == m_ParsedMessageTags.end())
 		return nullptr;
 	return &*i;
+}
+
+bool KviIrcMessage::isChatHistory()
+{
+	QString * pszBatch = messageTagPtr("batch");
+	if(!pszBatch)
+		return false;
+	return connection()->stateData()->batchType(*pszBatch) == "chathistory";
 }
 
 KviKvsHash * KviIrcMessage::messageTagsKvsHash()

@@ -28,6 +28,7 @@
 #include "KviQString.h"
 #include "KviTimeUtils.h"
 
+#include <QHash>
 #include <QStringList>
 
 //
@@ -99,7 +100,7 @@ protected:
 	QStringList m_lEnabledCaps;                 // the CAPs currently enabled
 	bool m_bIdentifyMsgCapabilityEnabled = false; // do we have the msg-identity CAP enabled ?
 	QString m_szSentSaslMethod;
-	QStringList m_lBatchReferenceTags;           // list of reference tags of currently active BATCH transactions
+	QHash<QString, QString> m_hOpenBatches; // reference tag -> type of the currently open BATCH transactions
 public:
 	///
 	/// Sets the current login nickname state
@@ -153,9 +154,18 @@ public:
 	bool isInsideInitialCapReq() const { return m_bInsideInitialCapReq; }
 	void setInsideInitialCapReq(bool bInside) { m_bInsideInitialCapReq = bInside; }
 
-	const QStringList & batchReferenceTags() const { return m_lBatchReferenceTags; }
-	void addBatchReferenceTags(const QString &tag) { if(!m_lBatchReferenceTags.contains(tag)) m_lBatchReferenceTags.append(tag); }
-	void removeBatchReferenceTags(const QString &tag) { m_lBatchReferenceTags.removeAll(tag); }
+	///
+	/// Registers a BATCH opened by the server.
+	/// Returns false if the reference tag is empty or too many batches are already open:
+	/// the server is misbehaving and the batch is not tracked.
+	///
+	bool openBatch(const QString & szReferenceTag, const QString & szType);
+	void closeBatch(const QString & szReferenceTag) { m_hOpenBatches.remove(szReferenceTag); }
+	///
+	/// Returns the type of the open batch with the given reference tag
+	/// or an empty string if there is no such batch
+	///
+	QString batchType(const QString & szReferenceTag) const { return m_hOpenBatches.value(szReferenceTag); }
 
 	bool sentQuit() const { return m_bSentQuit; }
 	void setSentQuit() { m_bSentQuit = true; }

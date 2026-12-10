@@ -82,3 +82,17 @@ void KviIrcConnectionStateData::removeEnabledCapList(const QString & szCapList)
 		m_lEnabledCaps.removeAll(szCap);
 	}
 }
+
+// Batches may be nested and interleaved, but a well-behaved server keeps only a few of them
+// open at the same time. This limit protects the client from servers that never close them.
+#define KVI_MAX_OPEN_BATCHES 64
+
+bool KviIrcConnectionStateData::openBatch(const QString & szReferenceTag, const QString & szType)
+{
+	if(szReferenceTag.isEmpty())
+		return false;
+	if((m_hOpenBatches.count() >= KVI_MAX_OPEN_BATCHES) && !m_hOpenBatches.contains(szReferenceTag))
+		return false;
+	m_hOpenBatches.insert(szReferenceTag, szType);
+	return true;
+}

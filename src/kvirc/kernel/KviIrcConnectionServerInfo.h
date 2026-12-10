@@ -322,6 +322,8 @@ private:
 	bool m_bSupportsWatchList = false;          // supports the watch list ?
 	bool m_bSupportsCodePages = false;          // supports the /CODEPAGE command ?
 	int m_iMaxTopicLen = -1;
+	// max lines per CHATHISTORY request (ISUPPORT): 0 means no limit, -1 not advertised
+	int m_iMaxChatHistoryLines = -1;
 	int m_iMaxModeChanges = 3;
 	// Mode that adds or removes a nick or address to a list. Always has a parameter (eg: "b" as ban)
 	QString m_szListModes = "b";
@@ -358,6 +360,7 @@ public:
 	bool supportsWhox() const { return m_bSupportsWhox; }
 
 	int maxTopicLen() const { return m_iMaxTopicLen; }
+	int maxChatHistoryLines() const { return m_iMaxChatHistoryLines; }
 	int maxModeChanges() const { return m_iMaxModeChanges; }
 
 	void setServerVersion(const QString & version);
@@ -390,6 +393,7 @@ protected:
 	void addSupportedCaps(const QString & szCapList);
 	void removeSupportedCaps(const QString & szCapList);
 	void setMaxTopicLen(int iTopLen) { m_iMaxTopicLen = iTopLen; }
+	void setMaxChatHistoryLines(int iLines) { m_iMaxChatHistoryLines = iLines; }
 	void setMaxModeChanges(int iModes) { m_iMaxModeChanges = iModes; }
 	void setSupportsWhox(bool bSupportsWhox) { m_bSupportsWhox = bSupportsWhox; }
 private:

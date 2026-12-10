@@ -599,8 +599,9 @@ DECLARE_OPTION_STRUCT(KviStringListOption, QStringList)
 #define KviOption_uintCustomCursorWidth 81                                    /* Interface */
 #define KviOption_uintUserListMinimumWidth 82
 #define KviOption_uintIrcViewLineVMarginType 83                               /* interface::features::components::ircview */
+#define KviOption_uintChatHistoryLinesOnJoin 84
 
-#define KVI_NUM_UINT_OPTIONS 84
+#define KVI_NUM_UINT_OPTIONS 85
 
 namespace KviIdentdOutputMode
 {
