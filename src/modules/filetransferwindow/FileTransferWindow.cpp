@@ -36,6 +36,7 @@
 #include "KviTalHBox.h"
 #include "KviMainWindow.h"
 #include "KviWindowStack.h"
+#include "KviConfigurationFile.h"
 
 #include <QToolTip>
 #include <QPainter>
@@ -248,15 +249,8 @@ QSize FileTransferItemDelegate::sizeHint(const QStyleOptionViewItem &, const QMo
 	return { ((FileTransferWidget *)parent())->viewport()->size().width(), 68 };
 }
 
-FileTransferWindow::FileTransferWindow(
-#if 0
-	KviModuleExtensionDescriptor * d
-#endif
-    )
+FileTransferWindow::FileTransferWindow()
     : KviWindow(KviWindow::Tool, "file transfer window", nullptr)
-#if 0
-	, KviModuleExtension(d)
-#endif
 {
 	g_pFileTransferWindow = this;
 	setAutoFillBackground(false);
@@ -847,6 +841,21 @@ void FileTransferWindow::clearTerminated()
 void FileTransferWindow::getBaseLogFileName(QString & buffer)
 {
 	buffer = QString::asprintf("FILETRANSFER");
+}
+
+void FileTransferWindow::saveProperties(KviConfigurationFile * cfg)
+{
+	KviWindow::saveProperties(cfg);
+	// only the information column can be resized: the others are fixed or stretched (#2623)
+	cfg->writeEntry("InformationColumnWidth", m_pTableWidget->columnWidth(1));
+}
+
+void FileTransferWindow::loadProperties(KviConfigurationFile * cfg)
+{
+	int iWidth = cfg->readIntEntry("InformationColumnWidth", 500);
+	if(iWidth > 0)
+		m_pTableWidget->setColumnWidth(1, iWidth);
+	KviWindow::loadProperties(cfg);
 }
 
 QPixmap * FileTransferWindow::myIconPtr()

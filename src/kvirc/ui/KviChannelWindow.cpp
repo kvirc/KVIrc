@@ -34,7 +34,6 @@
 #include "KviLocale.h"
 #include "KviTopicWidget.h"
 #include "KviIrcSocket.h"
-#include "KviMemory.h"
 #include "KviWindowListBase.h"
 #include "KviMainWindow.h"
 #include "KviConfigurationFile.h"
@@ -1238,7 +1237,6 @@ void KviChannelWindow::ownMessage(const QString & szBuffer, bool bUserFeedback)
 		 * and send each message part as a different PRIVMSG
 		 * Due to encoding stuff, this is frikin'time eater
 		 */
-		QTextEncoder * pEncoder = makeEncoder(); // our temp encoder
 		QByteArray szTmp;                        // used to calculate the length of an encoded message
 		int iPos;                                // contains the index where to truncate szTmpBuffer
 		int iC;                                  // cycles counter (debugging/profiling purpose)
@@ -1257,7 +1255,7 @@ void KviChannelWindow::ownMessage(const QString & szBuffer, bool bUserFeedback)
 			while(true)
 			{
 				iC++;
-				szTmp = pEncoder->fromUnicode(szTmpBuffer.left(iPos));
+				szTmp = encodeText(szTmpBuffer.left(iPos));
 				if(szTmp.length() <= iMaxMsgLen)
 					break;
 				//if szTmp.length() == 0 we already have break'ed out from here,
@@ -1274,7 +1272,7 @@ void KviChannelWindow::ownMessage(const QString & szBuffer, bool bUserFeedback)
 			{
 				iC++;
 
-				szTmp = pEncoder->fromUnicode(szTmpBuffer.left(iPos));
+				szTmp = encodeText(szTmpBuffer.left(iPos));
 
 				// perfect match
 				if(iPos == szTmpBuffer.length())
@@ -1284,7 +1282,7 @@ void KviChannelWindow::ownMessage(const QString & szBuffer, bool bUserFeedback)
 				{
 					// overflowed.. last one was the good one
 					iPos--;
-					szTmp = pEncoder->fromUnicode(szTmpBuffer.left(iPos));
+					szTmp = encodeText(szTmpBuffer.left(iPos));
 					break;
 				}
 				else
@@ -1422,7 +1420,6 @@ void KviChannelWindow::ownAction(const QString & szBuffer)
 		 * and send each message part as a different PRIVMSG
 		 * Due to encoding stuff, this is frikin'time eater
 		 */
-		QTextEncoder * pEncoder = makeEncoder(); // our temp encoder
 		QByteArray szTmp;                        // used to calculate the length of an encoded message
 		int iPos;                                // contains the index where to truncate szTmpBuffer
 		int iC;                                  // cycles counter (debugging/profiling purpose)
@@ -1441,7 +1438,7 @@ void KviChannelWindow::ownAction(const QString & szBuffer)
 			while(true)
 			{
 				iC++;
-				szTmp = pEncoder->fromUnicode(szTmpBuffer.left(iPos));
+				szTmp = encodeText(szTmpBuffer.left(iPos));
 				if(szTmp.length() <= iMaxMsgLen)
 					break;
 				//if szTmp.length() == 0 we already have break'ed out from here,
@@ -1457,7 +1454,7 @@ void KviChannelWindow::ownAction(const QString & szBuffer)
 			{
 				iC++;
 
-				szTmp = pEncoder->fromUnicode(szTmpBuffer.left(iPos));
+				szTmp = encodeText(szTmpBuffer.left(iPos));
 
 				// perfect match
 				if(iPos == szTmpBuffer.length())
@@ -1467,7 +1464,7 @@ void KviChannelWindow::ownAction(const QString & szBuffer)
 				{
 					// overflowed.. last one was the good one
 					iPos--;
-					szTmp = pEncoder->fromUnicode(szTmpBuffer.left(iPos));
+					szTmp = encodeText(szTmpBuffer.left(iPos));
 					break;
 				}
 				else

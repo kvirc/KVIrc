@@ -333,7 +333,8 @@ KviBoolOption g_boolOptionsTable[KVI_NUM_BOOL_OPTIONS] = {
 	BOOL_OPTION("MenuBarVisible", true, KviOption_sectFlagFrame | KviOption_resetUpdateGui),
 	BOOL_OPTION("WarnAboutHidingMenuBar", true, KviOption_sectFlagFrame),
 	BOOL_OPTION("WhoRepliesToActiveWindow", false, KviOption_sectFlagConnection),
-	BOOL_OPTION("DropConnectionOnSaslFailure", false, KviOption_sectFlagConnection)
+	BOOL_OPTION("DropConnectionOnSaslFailure", false, KviOption_sectFlagConnection),
+	BOOL_OPTION("DropConnectionOnLagTimeout", false, KviOption_sectFlagConnection)
 };
 
 // NOTICE: REUSE EQUIVALENT UNUSED KviOption_bool in KviOptions.h ENTRIES BEFORE ADDING NEW ENTRIES ABOVE
@@ -644,6 +645,7 @@ KviUIntOption g_uintOptionsTable[KVI_NUM_UINT_OPTIONS] = {
 	UINT_OPTION("CustomCursorWidth", 1, KviOption_resetUpdateGui),
 	UINT_OPTION("UserListMinimumWidth", 100, KviOption_sectFlagUserListView | KviOption_resetUpdateGui | KviOption_groupTheme),
 	UINT_OPTION("IrcViewLineVMarginType", 1, KviOption_sectFlagIrcView | KviOption_groupTheme),
+	UINT_OPTION("LagTimeout", 180, KviOption_sectFlagConnection),
 	UINT_OPTION("ChatHistoryLinesOnJoin", 15, KviOption_sectFlagConnection)
 };
 

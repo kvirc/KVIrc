@@ -26,12 +26,12 @@
 #include "KviModule.h"
 #include "KviFileUtils.h"
 #include "KviLocale.h"
-#include "KviMemory.h"
 #include "KviApplication.h"
 #include "KviOptions.h"
 #include "KviKvsArrayCast.h"
 #include "KviFile.h"
 
+#include <cstdlib>
 #include <QFileInfo>
 #include <QDir>
 #include <QTextStream>
@@ -49,19 +49,7 @@
 
 #if defined(COMPILE_SSL_SUPPORT)
 
-// Apple deprecated openSSL since OS X 10.7:
-
-#ifdef DEPRECATED_IN_MAC_OS_X_VERSION_10_7_AND_LATER
-#undef DEPRECATED_IN_MAC_OS_X_VERSION_10_7_AND_LATER
-#define DEPRECATED_IN_MAC_OS_X_VERSION_10_7_AND_LATER
-#endif
-
 #include <openssl/evp.h>
-
-#if OPENSSL_VERSION_NUMBER < 0x10100005L
-#define EVP_MD_CTX_new EVP_MD_CTX_create
-#define EVP_MD_CTX_free EVP_MD_CTX_destroy
-#endif
 
 #else
 // The fallback we can always use, but with very limited set of
@@ -884,7 +872,7 @@ static bool file_kvs_fnc_read(KviKvsModuleFunctionCall * c)
 	if(c->params()->count() < 2)
 		uSize = 1024 * 1024; // 1 meg file default
 
-	char * pcBuf = (char *)KviMemory::allocate(sizeof(char) * (uSize + 1));
+	char * pcBuf = (char *)std::malloc(sizeof(char) * (uSize + 1));
 	unsigned int uReaded = 0;
 	unsigned int uRetries = 0;
 
@@ -893,7 +881,7 @@ static bool file_kvs_fnc_read(KviKvsModuleFunctionCall * c)
 		if(uRetries > 1000)
 		{
 			// ops
-			KviMemory::free(pcBuf);
+			std::free(pcBuf);
 			c->warning(__tr2qs("Read error for file '%Q' (have been unable to read the requested size in 1000 retries)"), &szFileName);
 			return true;
 		}
@@ -902,7 +890,7 @@ static bool file_kvs_fnc_read(KviKvsModuleFunctionCall * c)
 
 		if(iReadedNow < 0)
 		{
-			KviMemory::free(pcBuf);
+			std::free(pcBuf);
 			c->warning(__tr2qs("Read error for file '%Q'"), &szFileName);
 			return true;
 		}
@@ -918,7 +906,7 @@ static bool file_kvs_fnc_read(KviKvsModuleFunctionCall * c)
 	else
 		c->returnValue()->setString(QString::fromLocal8Bit(pcBuf));
 
-	KviMemory::free(pcBuf);
+	std::free(pcBuf);
 
 	return true;
 }
@@ -973,7 +961,7 @@ static bool file_kvs_fnc_readBytes(KviKvsModuleFunctionCall * c)
 	if(c->params()->count() < 2)
 		uSize = 1024 * 1024; // 1 meg file default
 
-	unsigned char * pcBuf = (unsigned char *)KviMemory::allocate(sizeof(char) * (uSize + 1));
+	unsigned char * pcBuf = (unsigned char *)std::malloc(sizeof(char) * (uSize + 1));
 	unsigned int uReaded = 0;
 	unsigned int uRetries = 0;
 
@@ -982,7 +970,7 @@ static bool file_kvs_fnc_readBytes(KviKvsModuleFunctionCall * c)
 		if(uRetries > 1000)
 		{
 			// ops
-			KviMemory::free(pcBuf);
+			std::free(pcBuf);
 			c->warning(__tr2qs("Read error for file '%Q' (have been unable to read the requested size in 1000 retries)"), &szFileName);
 			return true;
 		}
@@ -991,7 +979,7 @@ static bool file_kvs_fnc_readBytes(KviKvsModuleFunctionCall * c)
 
 		if(iReadedNow < 0)
 		{
-			KviMemory::free(pcBuf);
+			std::free(pcBuf);
 			c->warning(__tr2qs("Read error for file '%Q'"), &szFileName);
 			return true;
 		}
@@ -1013,7 +1001,7 @@ static bool file_kvs_fnc_readBytes(KviKvsModuleFunctionCall * c)
 
 	c->returnValue()->setArray(pArray);
 
-	KviMemory::free(pcBuf);
+	std::free(pcBuf);
 
 	return true;
 }
@@ -1571,7 +1559,6 @@ static bool file_kvs_fnc_digest(KviKvsModuleFunctionCall * c)
 	unsigned char ucMDValue[EVP_MAX_MD_SIZE];
 	unsigned int uMDLen, u;
 	char cBuffer[3];
-	OpenSSL_add_all_digests();
 
 	pMD = EVP_get_digestbyname(szAlgo.toUtf8().data());
 	if(!pMD)

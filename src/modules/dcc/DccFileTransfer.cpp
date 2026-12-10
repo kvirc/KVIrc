@@ -40,7 +40,6 @@
 #include "KviNetUtils.h"
 #include "KviConsoleWindow.h"
 #include "KviMainWindow.h"
-#include "KviMemory.h"
 #include "KviThread.h"
 #include "KviIrcSocket.h"
 #include "KviMediaManager.h"
@@ -56,6 +55,7 @@
 #include "DccDialog.h"
 #endif
 
+#include <cstdlib>
 #include <QFile>
 #include <QPainter>
 #include <QDateTime>
@@ -332,10 +332,14 @@ void DccRecvThread::run()
 			}
 		}
 
-		bool bCanRead;
+		bool bCanRead = false;
 		bool bDummy;
 
-		if(kvi_select(m_fd, &bCanRead, &bDummy, 15000))
+#ifdef COMPILE_SSL_SUPPORT
+		// OpenSSL can have decrypted data even when the socket is not readable.
+		bCanRead = m_pSSL && m_pSSL->hasPendingData();
+#endif
+		if(bCanRead || kvi_select(m_fd, &bCanRead, &bDummy, 15000))
 		{
 			// reset sleep time
 
@@ -423,21 +427,23 @@ void DccRecvThread::run()
 								break;
 						}
 
-						// now take care of short reads
-						iShortReadQuantifier += ((KVI_DCC_RECV_75PERCENTOF_BLOCK_SIZE - readLen) / 42);
-						if(iShortReadQuantifier > 10)
+						// TLS reads can return a complete record smaller than the buffer.
+#ifdef COMPILE_SSL_SUPPORT
+						if(!m_pSSL)
+#endif
 						{
-							// we're having short reads.. sleep a while
-							// but don't allow it to go too high: 0.45 sec is really a lot
-							if(iShortReadQuantifier > 500)
-								iShortReadQuantifier = 500;
-							msleep(iShortReadQuantifier);
-						}
-						else
-						{
-							// don't allow it to go too low
-							if(iShortReadQuantifier < -500)
-								iShortReadQuantifier = -500;
+							iShortReadQuantifier += ((KVI_DCC_RECV_75PERCENTOF_BLOCK_SIZE - readLen) / 42);
+							if(iShortReadQuantifier > 10)
+							{
+								if(iShortReadQuantifier > 500)
+									iShortReadQuantifier = 500;
+								msleep(iShortReadQuantifier);
+							}
+							else
+							{
+								if(iShortReadQuantifier < -500)
+									iShortReadQuantifier = -500;
+							}
 						}
 					}
 					else
@@ -695,7 +701,7 @@ void DccSendThread::run()
 
 	if(m_pOpt->iPacketSize < 32)
 		m_pOpt->iPacketSize = 32;
-	char * buffer = (char *)KviMemory::allocate(m_pOpt->iPacketSize * sizeof(char));
+	char * buffer = (char *)std::malloc(m_pOpt->iPacketSize * sizeof(char));
 
 	QFile * pFile = new QFile(QString::fromUtf8(m_pOpt->szFileName.ptr()));
 
@@ -1153,7 +1159,7 @@ void DccSendThread::run()
 	}
 
 exit_dcc:
-	KviMemory::free(buffer);
+	std::free(buffer);
 	pFile->close();
 	delete pFile;
 	pFile = nullptr;

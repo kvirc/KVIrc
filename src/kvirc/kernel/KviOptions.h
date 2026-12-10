@@ -173,7 +173,7 @@ DECLARE_OPTION_STRUCT(KviStringListOption, QStringList)
 #define KviOption_boolCantAcceptIncomingDccConnections 80                      /* dcc::general */
 #define KviOption_boolIgnoreCtcpAvatar 81                                      /* irc::ctcp::floodprotection */
 #define KviOption_boolCtcpRepliesToActiveWindow 82                             /* ctcp */
-#define KviOption_boolAutoAcceptDccCanvas 83
+#define KviOption_boolAutoAcceptDccCanvas 83                                   // UNUSED
 #define KviOption_boolNotifyDccSendSuccessInNotifier 84                        /* dcc::send */
 #define KviOption_boolKillBrokenTimers 85                                      /* ircengine::uparser */
 #define KviOption_boolDccVoiceVolumeSliderControlsPCM 86                       /* dcc::voice */
@@ -355,10 +355,11 @@ DECLARE_OPTION_STRUCT(KviStringListOption, QStringList)
 #define KviOption_boolWarnAboutHidingMenuBar 262
 #define KviOption_boolWhoRepliesToActiveWindow 263                             /* irc::output */
 #define KviOption_boolDropConnectionOnSaslFailure 264                          /* connection::advanced */
+#define KviOption_boolDropConnectionOnLagTimeout 265                           /* irc::lag */
 
 // NOTICE: REUSE EQUIVALENT UNUSED BOOL_OPTION in KviOptions.cpp ENTRIES BEFORE ADDING NEW ENTRIES ABOVE
 
-#define KVI_NUM_BOOL_OPTIONS 265
+#define KVI_NUM_BOOL_OPTIONS 266
 
 #define KVI_STRING_OPTIONS_PREFIX "string"
 #define KVI_STRING_OPTIONS_PREFIX_LEN 6
@@ -599,9 +600,10 @@ DECLARE_OPTION_STRUCT(KviStringListOption, QStringList)
 #define KviOption_uintCustomCursorWidth 81                                    /* Interface */
 #define KviOption_uintUserListMinimumWidth 82
 #define KviOption_uintIrcViewLineVMarginType 83                               /* interface::features::components::ircview */
-#define KviOption_uintChatHistoryLinesOnJoin 84
+#define KviOption_uintLagTimeout 84                                           /* irc::lag */
+#define KviOption_uintChatHistoryLinesOnJoin 85
 
-#define KVI_NUM_UINT_OPTIONS 85
+#define KVI_NUM_UINT_OPTIONS 86
 
 namespace KviIdentdOutputMode
 {

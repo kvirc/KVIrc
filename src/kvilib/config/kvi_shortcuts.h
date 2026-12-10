@@ -181,7 +181,7 @@
 #define KVI_SHORTCUTS_EDITORS_TESTER "Ctrl+Shift+S"            // Ctrl+Shift+S
 #define KVI_SHORTCUTS_THEME "Ctrl+Shift+T"                     // Ctrl+Shift+T
 #define KVI_SHORTCUTS_EXEC "Ctrl+Shift+X"                      // Ctrl+Shift+X
-#define KVI_SHORTCUTS_INPUT_REDO QKeySequence::Redo            // Ctrl+Shift+Z
+#define KVI_SHORTCUTS_INPUT_REDO "Ctrl+Shift+Z"                // QKeySequence::Redo is Ctrl+Y on Windows and clashes with KVI_SHORTCUTS_INPUT_COMMANDLINE
 #define KVI_SHORTCUTS_WIN_PREV "Alt+Up"                        // Qt::AltModifier + Qt::Key_Up
 #define KVI_SHORTCUTS_WIN_NEXT "Alt+Down"                      // Qt::AltModifier + Qt::Key_Down
 #define KVI_SHORTCUTS_WIN_NEXT_TAB "Ctrl+Tab"                  // QKeySequence::NextChild is problematic

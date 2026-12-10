@@ -178,115 +178,7 @@ list(APPEND CMAKE_KVIRC_BUILD_FLAGS CMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}
 # Release type
 ###############################################################################
 
-option(WANT_ENV_FLAGS "Don't try to set CMAKE_C(XX)_FLAGS; instead, use the ones from environment variables" OFF)
-
-option(WANT_DEBUG "Compile debug symbols" OFF)
-if(CMAKE_BUILD_TYPE MATCHES Debug OR CMAKE_BUILD_TYPE MATCHES RelWithDebInfo OR DEBUG OR WITH_DEBUG)
-	set(WANT_DEBUG ON CACHE BOOL "Compile debug symbols" FORCE)
-	set(COMPILE_DEBUG_MODE 1)
-endif()
-
-option(WANT_STRIP "Strip binaries (discard symbols from object files)" OFF)
-set(WANT_SANITIZER OFF CACHE STRING "Enable debug sanitizers (requires WANT_DEBUG)")
-set_property(CACHE WANT_SANITIZER PROPERTY STRINGS OFF ADDRESS MEMORY THREAD)
-
-if(WANT_ENV_FLAGS)
-	set(CMAKE_BUILD_TYPE Undefined)
-	set(CMAKE_STATUS_DEBUG_SUPPORT "Environment-driven")
-else()
-	if(MSVC)
-		# Qt has /Zc:wchar_t
-		set(CMAKE_CXX_FLAGS "/MP /Zc:wchar_t /EHsc /utf-8")
-		set(CMAKE_C_FLAGS "/MP /Zc:wchar_t /EHsc /utf-8")
-	endif()
-	if(WANT_DEBUG)
-		set(WANT_STRIP OFF CACHE BOOL "Strip binaries (discard symbols from object files)" FORCE)
-		set(CMAKE_BUILD_TYPE Debug CACHE STRING "Choose the type of build, options are: None Debug Release RelWithDebInfo MinSizeRel." FORCE)
-		set(CMAKE_STATUS_DEBUG_SUPPORT "Yes")
-		if(CMAKE_COMPILER_IS_GNUCXX)
-			# force gdb format of debug symbols - the release-specific
-			# variable is used, as CMake concatenates CMAKE_CXX_FLAGS with
-			# CMAKE_CXX_FLAGS_DEBUG before finalizing. This results in the
-			# default DEBUG flag of '-g' being appended, and therefore
-			# overriding what you specify here
-			set(CMAKE_CXX_FLAGS_DEBUG "-ggdb -pipe --exec-charset=UTF-8 --input-charset=UTF-8 --no-implement-inlines --unit-at-a-time --fast-math")
-			set(CMAKE_C_FLAGS_DEBUG "-ggdb -pipe --exec-charset=UTF-8 --input-charset=UTF-8 --no-implement-inlines --unit-at-a-time --fast-math")
-			include(CheckCXXCompilerFlag)
-			CHECK_CXX_COMPILER_FLAG("-fvisibility=hidden" CXX_HAS_VH_FLAG)
-			CHECK_CXX_COMPILER_FLAG("-fvisibility-inlines-hidden" CXX_HAS_VIH_FLAG)
-			#gcc doesn't support visibility on PE/win32
-			if(NOT MINGW)
-				if(CXX_HAS_VH_FLAG)
-					set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility=hidden")
-					set(CMAKE_C_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility=hidden")
-				endif()
-				if(CXX_HAS_VIH_FLAG)
-					set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility-inlines-hidden")
-					set(CMAKE_C_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility-inlines-hidden")
-				endif()
-			endif()
-		else()
-			if(MSVC)
-				# this is the equivalent of -O0 -g according to MSDN
-				set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /Od /Zi /W3")
-				set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /Od /Zi /W3")
-			else()
-				set(CMAKE_CXX_FLAGS "-O0 -g")
-				set(CMAKE_C_FLAGS "-O0 -g")
-			endif()
-		endif()
-		string(TOUPPER "${WANT_SANITIZER}" WANT_SANITIZER )
-		if(WANT_SANITIZER STREQUAL ADDRESS)
-			set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=undefined -fsanitize=address -fno-omit-frame-pointer")
-			set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=undefined -fsanitize=address -fno-omit-frame-pointer")
-			set(CMAKE_STATUS_DEBUG_SUPPORT "Yes, with address,leak and undefined behavior sanitizers")
-		elseif(WANT_SANITIZER STREQUAL MEMORY)
-			set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=memory -fPIE -pie -fno-omit-frame-pointer")
-			set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=memory -fPIE -pie -fno-omit-frame-pointer")
-			set(CMAKE_STATUS_DEBUG_SUPPORT "Yes, with memory sanitizer")
-		elseif(WANT_SANITIZER STREQUAL THREAD)
-			set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread -fno-omit-frame-pointer")
-			set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=thread -fno-omit-frame-pointer")
-			set(CMAKE_STATUS_DEBUG_SUPPORT "Yes, with thread sanitizer")
-		elseif(NOT WANT_SANITIZER STREQUAL OFF)
-			message(FATAL_ERROR "Invalid sanitizer ${WANT_SANITIZER}. Available sanitizers: address, memory, thread")
-		endif()
-	else()
-		if(WANT_STRIP)
-			find_program(STRIP_EXECUTABLE NAMES strip)
-			if(STRIP_EXECUTABLE)
-				set(CMAKE_STATUS_DEBUG_SUPPORT "No (Stripped)")
-				set(CMAKE_BUILD_TYPE Release-stripped CACHE STRING "Choose the type of build, options are: None, Debug, Release, RelWithDebInfo and MinSizeRel." FORCE)
-			else()
-				set(CMAKE_STATUS_DEBUG_SUPPORT "No (Release)")
-				set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build, options are: None, Debug, Release, RelWithDebInfo and MinSizeRel." FORCE)
-			endif()
-		else()
-			set(CMAKE_STATUS_DEBUG_SUPPORT "No (Release)")
-			set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build, options are: None Debug Release RelWithDebInfo MinSizeRel." FORCE)
-		endif()
-		if(CMAKE_COMPILER_IS_GNUCXX)
-			set(CMAKE_CXX_FLAGS "-O3 -fomit-frame-pointer -DNDEBUG --no-enforce-eh-specs -pipe --exec-charset=UTF-8 --input-charset=UTF-8 --no-implement-inlines --unit-at-a-time --fast-math")
-			set(CMAKE_C_FLAGS "-O3 -fomit-frame-pointer -DNDEBUG --no-enforce-eh-specs -pipe --exec-charset=UTF-8 --input-charset=UTF-8 --no-implement-inlines --unit-at-a-time --fast-math")
-			include(CheckCXXCompilerFlag)
-			CHECK_CXX_COMPILER_FLAG("-fvisibility-inlines-hidden" CXX_HAS_VIH_FLAG)
-			#gcc doesn't support visibility on PE/win32
-			if(CXX_HAS_VIH_FLAG AND NOT MINGW)
-				set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility-inlines-hidden")
-				set(CMAKE_C_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility-inlines-hidden")
-			endif()
-		else()
-			if(MSVC)
-				#/GL causes compilation error (mix static and dynamic link lib)
-				set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /O2 /Gw")
-				set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /O2 /Gw")
-			else()
-				set(CMAKE_CXX_FLAGS "-O3")
-				set(CMAKE_C_FLAGS "-O3")
-			endif()
-		endif()
-	endif()
-endif()
+include(cmake/BuildOptions.cmake)
 
 ###############################################################################
 # Verbose Makefile
@@ -350,18 +242,11 @@ include(CheckIncludeFiles)
 CHECK_INCLUDE_FILES(sys/types.h SYSTEM_HAS_SYS_TYPES_H)
 CHECK_INCLUDE_FILES(strings.h SYSTEM_HAS_STRINGS_H)
 
-# "dynamic labels" compiler support
-try_run(TEST_DID_RUN_DYNLABELS TEST_DID_COMPILE_DYNLABELS "${CMAKE_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/dynlabels.cpp")
-if(TEST_DID_COMPILE_DYNLABELS)
-	string(COMPARE EQUAL "${TEST_DID_RUN_DYNLABELS}" "0" TEST_DID_RUN_DYNLABELS_SUCCESS)
-	if(TEST_DID_RUN_DYNLABELS_SUCCESS)
-		set(COMPILE_USE_DYNAMIC_LABELS 1)
-	else()
-		set(COMPILE_USE_DYNAMIC_LABELS 0)
-	endif()
-else()
-	set(COMPILE_USE_DYNAMIC_LABELS 0)
-endif()
+# Check for GNU labels as values using the target compiler.
+try_compile(COMPILE_USE_DYNAMIC_LABELS
+	"${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/dynlabels"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cmake/dynlabels.cpp"
+)
 
 ###############################################################################
 # Library and tool checks, in order. First the required ones
@@ -393,12 +278,15 @@ else()
 	set(CMAKE_STATUS_THREADS_SUPPORT "Not used")
 endif()
 
-# Check for ZLib
-find_package(ZLIB REQUIRED)
-if(ZLIB_FOUND)
-	include_directories(${ZLIB_INCLUDE_DIR})
-	list(APPEND LIBS ${ZLIB_LIBRARIES})
-	set(COMPILE_ZLIB_SUPPORT 1)
+option(WANT_ZLIB "Compile support for compressed logs and packages" ON)
+set(CMAKE_STATUS_ZLIB_SUPPORT "No")
+if(WANT_ZLIB)
+	find_package(ZLIB QUIET)
+	if(ZLIB_FOUND)
+		list(APPEND LIBS ZLIB::ZLIB)
+		set(COMPILE_ZLIB_SUPPORT 1)
+		set(CMAKE_STATUS_ZLIB_SUPPORT "Yes")
+	endif()
 endif()
 
 ############################################################################
@@ -411,14 +299,9 @@ if(NOT DEFINED QT_VERSION_MAJOR)
 else()
 	find_package(QT NAMES Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core)
 endif()
-# second, detect available modules for the specific Qt version
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
-if(Qt${QT_VERSION_MAJOR}Widgets_FOUND)
-	set(CMAKE_STATUS_QT_VERSION "${QT_VERSION}")
-	set(qt_kvirc_modules)
-else()
-	message(FATAL_ERROR "No Qt5 or Qt6 found!")
-endif()
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Sql Xml Network PrintSupport Concurrent)
+set(CMAKE_STATUS_QT_VERSION "${Qt${QT_VERSION_MAJOR}_VERSION}")
+set(qt_kvirc_modules Qt::Widgets Qt::Sql Qt::Xml Qt::Network Qt::PrintSupport Qt::Concurrent)
 
 # automoc is used by qt
 set(CMAKE_AUTOMOC TRUE)
@@ -438,59 +321,12 @@ option(WANT_QTSVG "Whether to compile Qt SVG support" ON)
 # May be re-set below, if the proper libs are found.
 set(CMAKE_STATUS_QX11INFO_SUPPORT "Not available")
 
-include_directories(${Qt${QT_VERSION_MAJOR}Widgets_INCLUDE_DIRS})
-list(APPEND qt_kvirc_modules Qt::Widgets)
-
-# Qt6 Compat module for Qt5; Needed by QTextCodec
-if(${QT_VERSION_MAJOR} EQUAL 6)
-	find_package(Qt6 REQUIRED COMPONENTS Core5Compat)
-	if(Qt6Core5Compat_FOUND)
-		include_directories(${Qt6Core5Compat_INCLUDE_DIRS})
-		list(APPEND qt_kvirc_modules Qt::Core5Compat)
-	endif()
-endif()
-
-# Qt SQL
-find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Sql)
-if(Qt${QT_VERSION_MAJOR}Sql_FOUND)
-	include_directories(${Qt${QT_VERSION_MAJOR}Sql_INCLUDE_DIRS})
-	list(APPEND qt_kvirc_modules Qt::Sql)
-endif()
-
-# Qt XML
-find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Xml)
-if(Qt${QT_VERSION_MAJOR}Xml_FOUND)
-	include_directories(${Qt${QT_VERSION_MAJOR}Xml_INCLUDE_DIRS})
-	list(APPEND qt_kvirc_modules Qt::Xml)
-endif()
-
-# Qt Network
-find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Network)
-if(Qt${QT_VERSION_MAJOR}Network_FOUND)
-	include_directories(${Qt${QT_VERSION_MAJOR}Network_INCLUDE_DIRS})
-	list(APPEND qt_kvirc_modules Qt::Network)
-endif()
-
-# Qt PrintSupport
-find_package(Qt${QT_VERSION_MAJOR} COMPONENTS PrintSupport)
-if(Qt${QT_VERSION_MAJOR}PrintSupport_FOUND)
-	include_directories(${Qt${QT_VERSION_MAJOR}PrintSupport_INCLUDE_DIRS})
-	list(APPEND qt_kvirc_modules Qt::PrintSupport)
-endif()
-
 # Qt Multimedia
 find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Multimedia)
 if(Qt${QT_VERSION_MAJOR}Multimedia_FOUND)
 	include_directories(${Qt${QT_VERSION_MAJOR}Multimedia_INCLUDE_DIRS})
 	list(APPEND qt_kvirc_modules Qt::Multimedia)
 	set(COMPILE_QTMULTIMEDIA_SUPPORT 1)
-endif()
-
-# Qt Concurrent
-find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Concurrent)
-if(Qt${QT_VERSION_MAJOR}Concurrent_FOUND)
-	include_directories(${Qt${QT_VERSION_MAJOR}Concurrent_INCLUDE_DIRS})
-	list(APPEND qt_kvirc_modules Qt::Concurrent)
 endif()
 
 # Qt D-Bus support
@@ -508,7 +344,6 @@ if(WANT_QTWEBENGINE OR WANT_QTWEBKIT)
 	find_package(Qt${QT_VERSION_MAJOR} COMPONENTS WebEngineWidgets)
 	if(Qt${QT_VERSION_MAJOR}WebEngineWidgets_FOUND)
 		list(APPEND qt_kvirc_modules Qt${QT_VERSION_MAJOR}::WebEngineWidgets)
-		include_directories(${Qt${QT_VERSION_MAJOR}WebKitWidgets_INCLUDE_DIRS})
 		set(COMPILE_WEBENGINE_SUPPORT 1)
 	endif()
 endif()
@@ -637,17 +472,6 @@ else()
 	set(CMAKE_STATUS_X11_SUPPORT "Not needed")
 endif()
 
-# Phonon support
-option(WANT_PHONON "Whether to compile Phonon support" ON)
-if(WANT_PHONON)
-	find_package(Phonon4Qt${QT_VERSION_MAJOR} NO_MODULE)
-	if(Phonon4Qt${QT_VERSION_MAJOR}_FOUND)
-		set(COMPILE_PHONON_SUPPORT 1)
-		list(APPEND LIBS ${PHONON_LIBRARY})
-		list(APPEND CMAKE_STATUS_AUDIO_BACKENDS "Phonon")
-	endif()
-endif()
-
 # this is a no-op - not nice i know, but real no point in making it optional...
 if(Qt${QT_VERSION_MAJOR}Multimedia_FOUND)
 	list(APPEND CMAKE_STATUS_AUDIO_BACKENDS "Qt${QT_VERSION_MAJOR}Multimedia")
@@ -687,34 +511,11 @@ endif()
 option(WANT_OPENSSL "Whether to compile OpenSSL support" ON)
 
 if(WANT_OPENSSL)
-	find_package(OpenSSL)
-	if(OPENSSL_FOUND)
-		if(WIN32)
-			# On windows/mingw we need libeay32 too...
-			find_library(LIB_EAY NAMES libeay32MD eay libeay libeay32 libcrypto
-									${_OPENSSL_ROOT_HINTS_AND_PATHS}
-									PATH_SUFFIXES
-									"lib"
-									"lib/MinGW")
-			if(LIB_EAY)
-				include_directories(${OPENSSL_INCLUDE_DIR})
-				# The following are here in order to pick the applink.c file
-				# The documentation says that it should be included in OPENSSL_INCLUDE_DIR/openssl
-				# but in the package I have now it's actually in OPENSSL_INCLUDE_DIR/../ms .
-				include_directories(${OPENSSL_INCLUDE_DIR}/openssl)
-				include_directories(${OPENSSL_INCLUDE_DIR}/../ms)
-				list(APPEND LIBS ${OPENSSL_LIBRARIES} ${LIB_EAY})
-				set(COMPILE_SSL_SUPPORT 1)
-				set(CMAKE_STATUS_SSL_SUPPORT "Yes")
-			else()
-				set(CMAKE_STATUS_SSL_SUPPORT "Not available, libeay missing")
-			endif()
-		else()
-			include_directories(${OPENSSL_INCLUDE_DIR})
-			list(APPEND LIBS ${OPENSSL_LIBRARIES})
-			set(COMPILE_SSL_SUPPORT 1)
-			set(CMAKE_STATUS_SSL_SUPPORT "Yes")
-		endif()
+	find_package(OpenSSL 1.1.0 COMPONENTS SSL Crypto)
+	if(OpenSSL_FOUND)
+		list(APPEND LIBS OpenSSL::SSL OpenSSL::Crypto)
+		set(COMPILE_SSL_SUPPORT 1)
+		set(CMAKE_STATUS_SSL_SUPPORT "Yes")
 	else()
 		set(CMAKE_STATUS_SSL_SUPPORT "Not available")
 	endif()
@@ -767,12 +568,27 @@ endif()
 
 if(PERL_FOUND)
 	if(WANT_PERL)
+		# The interpreter alone is not enough for scripting: check for the development files too
+		find_package(PerlLibs)
+		if(NOT PERLLIBS_FOUND)
+			message(STATUS "Perl development files not found: disabling Perl scripting support")
+			set(WANT_PERL OFF)
+			set(PERL_LIBS_MISSING 1)
+		endif()
+	endif()
+	if(WANT_PERL)
 		set(COMPILE_PERL_SUPPORT 1)
 		# Perl compilation / linking flags are handled inside perlcore module
 		set(CMAKE_STATUS_PERL_SUPPORT "Yes, used for scripting")
 	endif()
 	if(WANT_PERL_DOCS)
-		set(CMAKE_STATUS_PERL_SUPPORT "Used for doc, but scripting disabled by user")
+		if(PERL_LIBS_MISSING)
+			set(CMAKE_STATUS_PERL_SUPPORT "Used for doc, but scripting disabled (development files not found)")
+		else()
+			set(CMAKE_STATUS_PERL_SUPPORT "Used for doc, but scripting disabled by user")
+		endif()
+	elseif(PERL_LIBS_MISSING)
+		set(CMAKE_STATUS_PERL_SUPPORT "No (development files not found)")
 	endif()
 	if(WANT_PERL AND WANT_PERL_DOCS)
 		set(CMAKE_STATUS_PERL_SUPPORT "Yes, used for scripting+doc")
@@ -788,8 +604,6 @@ if(WANT_PYTHON)
 	if(Python3_FOUND)
 		set(COMPILE_PYTHON_SUPPORT 1)
 		set(CMAKE_STATUS_PYTHON_SUPPORT "Yes, Python ${Python3_VERSION}")
-		list(APPEND LIBS ${Python3_LIBRARIES})
-		include_directories(${Python3_INCLUDE_DIRS})
 	else()
 		set(CMAKE_STATUS_PYTHON_SUPPORT "No, not found.")
 	endif()
@@ -803,15 +617,18 @@ endif()
 
 option(WANT_SPELLCHECKER "Compile spell-checker support" ON)
 if(WANT_SPELLCHECKER)
-	find_package(PkgConfig)
-	pkg_search_module(Enchant enchant-2 enchant)
-	if(Enchant_FOUND)
-		set(CMAKE_STATUS_SPELLCHECKER_SUPPORT "Yes")
-		include_directories(${Enchant_INCLUDE_DIRS})
-		list(APPEND LIBS ${Enchant_LDFLAGS})
-		set(COMPILE_ENCHANT_SUPPORT 1)
+	if(WIN32 AND ${QT_VERSION_MAJOR} GREATER_EQUAL 6) # Assume Windows >= 8
+		set(CMAKE_STATUS_SPELLCHECKER_SUPPORT "Yes, using Windows native spellchecker")
+		set(COMPILE_WINSPELLCHECKER_SUPPORT 1)
 	else()
-		set(CMAKE_STATUS_SPELLCHECKER_SUPPORT "No (libenchant not found)")
+		find_package(PkgConfig)
+		pkg_search_module(Enchant IMPORTED_TARGET enchant-2 enchant)
+		if(Enchant_FOUND)
+			set(CMAKE_STATUS_SPELLCHECKER_SUPPORT "Yes, using libenchant")
+			set(COMPILE_ENCHANT_SUPPORT 1)
+		else()
+			set(CMAKE_STATUS_SPELLCHECKER_SUPPORT "No (libenchant not found)")
+		endif()
 	endif()
 else()
 	set(CMAKE_STATUS_SPELLCHECKER_SUPPORT "No")
@@ -884,18 +701,6 @@ else()
 endif()
 
 ############################################################################
-# DCC canvas support
-############################################################################
-
-#option(WANT_DCC_CANVAS "Compile DCC Canvas Support" OFF)
-#if(WANT_DCC_CANVAS)
-#	set(CMAKE_STATUS_DCC_CANVAS_SUPPORT "Yes")
-#	set(COMPILE_DCC_CANVAS 1)
-#else()
-#	set(CMAKE_STATUS_DCC_CANVAS_SUPPORT "No")
-#endif()
-
-############################################################################
 # DCC voice support
 ############################################################################
 
@@ -965,30 +770,6 @@ if(WANT_OGG_THEORA)
 else()
 	set(COMPILE_DISABLE_OGG_THEORA 1)
 	set(CMAKE_STATUS_OGG_THEORA_SUPPORT "No")
-endif()
-
-############################################################################
-# Memory profiling support
-############################################################################
-
-option(WANT_MEMORY_PROFILE "Compile memory profiling support" OFF)
-if(WANT_MEMORY_PROFILE)
-	set(COMPILE_MEMORY_PROFILE 1)
-	set(CMAKE_STATUS_MEMORY_PROFILE_SUPPORT "User enabled")
-else()
-	set(CMAKE_STATUS_MEMORY_PROFILE_SUPPORT "No")
-endif()
-
-############################################################################
-# Memory checks support
-############################################################################
-
-option(WANT_MEMORY_CHECKS "Compile memory checking support" OFF)
-if(WANT_MEMORY_CHECKS)
-	set(COMPILE_MEMORY_CHECKS 1)
-	set(CMAKE_STATUS_MEMORY_CHECKS_SUPPORT "User enabled")
-else()
-	set(CMAKE_STATUS_MEMORY_CHECKS_SUPPORT "No")
 endif()
 
 ############################################################################
@@ -1118,14 +899,6 @@ else()
 	set(CMAKE_STATUS_GETTEXT_SUPPORT "No")
 endif()
 
-# Search for subdirectories; under macOS, data _MUST_ be before src (to get Info.plist installed before the main executable's fixup_bundle step)
-subdirs(data doc po scripts src)
-
-#install additional resources for win32
-if(WIN32)
-	add_subdirectory(dist/windows)
-endif()
-
 ###############################################################################
 # The API documentation target
 ###############################################################################
@@ -1153,18 +926,6 @@ if(WANT_DOXYGEN)
 else()
 	set(CMAKE_STATUS_DOXYGEN_SUPPORT "No")
 endif()
-
-###############################################################################
-# The User documentation target (KVIrc internal help)
-###############################################################################
-
-#currently WIP
-#option(WANT_USERDOCS "Whether to generate user documentation (aka internal help)" ON)
-#if(WANT_USERDOCS)
-#	set(CMAKE_STATUS_GEN_USERDOC "Yes")
-#else()
-#	set(CMAKE_STATUS_GEN_USERDOC "User disabled")
-#endif()
 
 ###############################################################################
 # We want the "distclean" target
@@ -1211,26 +972,7 @@ endif()
 # inside the sources to include kvi_sysbuildinfo.h in only ONE file (so only
 # linking of kvilib is done if only kvi_sysbuildinfo.h changes.
 
-if(EXISTS ${PROJECT_BINARY_DIR}/kvi_sysconfig.h)
-	# an old config exists; let's check if it's actual:
-	configure_file(${PROJECT_SOURCE_DIR}/cmake/kvi_sysconfig.h.cmake ${PROJECT_BINARY_DIR}/kvi_sysconfig.h.new)
-	file(READ ${PROJECT_BINARY_DIR}/kvi_sysconfig.h OLD_CONFIG_CONTENTS)
-	file(READ ${PROJECT_BINARY_DIR}/kvi_sysconfig.h.new NEW_CONFIG_CONTENTS)
-	string(COMPARE EQUAL "${OLD_CONFIG_CONTENTS}" "${NEW_CONFIG_CONTENTS}" CONFIG_IS_UPTODATE)
-	if(${CONFIG_IS_UPTODATE})
-		# we don't overwrite the kvi_sysconfig.h file to gain compilation time
-		file(REMOVE ${PROJECT_BINARY_DIR}/kvi_sysconfig.h.new)
-	else()
-		# let's overwrite the kvi_sysconfig.h file (config has changed)
-		# FIXME: this is tricky, better use ${CMAKE_COMMAND} -E
-		file(REMOVE ${PROJECT_BINARY_DIR}/kvi_sysconfig.h.new)
-		configure_file(${PROJECT_SOURCE_DIR}/cmake/kvi_sysconfig.h.cmake ${PROJECT_BINARY_DIR}/kvi_sysconfig.h)
-	endif()
-else()
-	# no old config
-	configure_file(${PROJECT_SOURCE_DIR}/cmake/kvi_sysconfig.h.cmake ${PROJECT_BINARY_DIR}/kvi_sysconfig.h)
-endif()
-
+configure_file(${PROJECT_SOURCE_DIR}/cmake/kvi_sysconfig.h.cmake ${PROJECT_BINARY_DIR}/kvi_sysconfig.h)
 configure_file(${PROJECT_SOURCE_DIR}/cmake/kvi_sysbuildinfo.h.cmake ${PROJECT_BINARY_DIR}/kvi_sysbuildinfo.h)
 
 if(WIN32)
@@ -1239,14 +981,6 @@ endif()
 
 include_directories(${PROJECT_BINARY_DIR})
 
-
-if(WANT_COEXISTENCE)
-	configure_file(${kvirc_SOURCE_DIR}/cmake/kvirc-config.cmake ${CMAKE_CURRENT_BINARY_DIR}/scripts/config/kvirc${VERSION_MAJOR}-config @ONLY)
-else()
-	configure_file(${kvirc_SOURCE_DIR}/cmake/kvirc-config.cmake ${CMAKE_CURRENT_BINARY_DIR}/scripts/config/kvirc-config @ONLY)
-endif()
-
-#configure_file(${kvirc_SOURCE_DIR}/cmake/FindKVIrc.cmake.in ${kvirc_BINARY_DIR}/FindKVIrc.cmake @ONLY)
 
 if(WANT_DOXYGEN)
 	if(DOXYGEN_FOUND)
@@ -1263,7 +997,6 @@ mark_as_advanced(FORCE QT_QMAKE_EXECUTABLE)
 mark_as_advanced(FORCE GETTEXT_MSGFMT_EXECUTABLE)
 mark_as_advanced(FORCE GETTEXT_MSGMERGE_EXECUTABLE)
 mark_as_advanced(FORCE LIBRARY_OUTPUT_PATH)
-mark_as_advanced(FORCE CMAKE_BACKWARDS_COMPATIBILITY)
 mark_as_advanced(FORCE EXECUTABLE_OUTPUT_PATH)
 
 ###############################################################################
@@ -1324,11 +1057,19 @@ else()
 		set(KVIRC_MAN_PATH "Not available")
 endif()
 
+if(WIN32)
+	add_subdirectory(dist/windows)
+endif()
+
+# Configure subdirectories after defining dependency targets and install paths.
+add_subdirectory(data)
+add_subdirectory(doc)
+add_subdirectory(po)
+add_subdirectory(scripts)
+add_subdirectory(src)
+
 message(STATUS " ")
 message(STATUS "OK, this is the configuration I've worked out:")
-if(${CONFIG_IS_UPTODATE})
-	message(STATUS "(I found an old config that was exactly the same and kept it to save compilation time)")
-endif()
 message(STATUS " ")
 message(STATUS "Paths:")
 message(STATUS "   Binary path                 : ${KVIRC_BIN_PATH}")
@@ -1336,14 +1077,17 @@ message(STATUS "   Library path                : ${KVIRC_LIB_PATH}")
 message(STATUS "   Modules path                : ${KVIRC_MOD_PATH}")
 message(STATUS "   Man path                    : ${KVIRC_MAN_PATH}")
 message(STATUS "Compilation:")
-message(STATUS "   Build type                  : ${CMAKE_BUILD_TYPE}")
+if(CMAKE_CONFIGURATION_TYPES)
+	message(STATUS "   Build configurations        : ${CMAKE_CONFIGURATION_TYPES}")
+else()
+	message(STATUS "   Build type                  : ${CMAKE_BUILD_TYPE}")
+endif()
 message(STATUS "   Debug                       : ${CMAKE_STATUS_DEBUG_SUPPORT}")
 message(STATUS "   Verbose output              : ${CMAKE_STATUS_VERBOSE_SUPPORT}")
 message(STATUS "   Coexistence support         : ${CMAKE_STATUS_COEXISTENCE_VER}")
 message(STATUS "   Threading support           : ${CMAKE_STATUS_THREADS_SUPPORT}")
-message(STATUS "   Memory profile support      : ${CMAKE_STATUS_MEMORY_PROFILE_SUPPORT}")
-message(STATUS "   Memory checks support       : ${CMAKE_STATUS_MEMORY_CHECKS_SUPPORT}")
 message(STATUS "Features:")
+message(STATUS "   zlib compression            : ${CMAKE_STATUS_ZLIB_SUPPORT}")
 message(STATUS "   X11 support                 : ${CMAKE_STATUS_X11_SUPPORT}")
 message(STATUS "   Qt version                  : ${CMAKE_STATUS_QT_VERSION}")
 message(STATUS "   Qt modules                  : ${qt_kvirc_modules}")
@@ -1365,14 +1109,12 @@ message(STATUS "   Perl support                : ${CMAKE_STATUS_PERL_SUPPORT}")
 message(STATUS "   Python support              : ${CMAKE_STATUS_PYTHON_SUPPORT}")
 message(STATUS "DCC Features:")
 message(STATUS "   GSM support                 : ${CMAKE_STATUS_GSM_SUPPORT}")
-#message(STATUS "   DCC Canvas Support          : ${CMAKE_STATUS_DCC_CANVAS_SUPPORT}")
 message(STATUS "   DCC voice support           : ${CMAKE_STATUS_DCC_VOICE_SUPPORT}")
 message(STATUS "   DCC video support           : ${CMAKE_STATUS_DCC_VIDEO_SUPPORT}")
 message(STATUS "   Ogg/Theora support          : ${CMAKE_STATUS_OGG_THEORA_SUPPORT}")
 message(STATUS "Documentation:")
 message(STATUS "   gettext support             : ${CMAKE_STATUS_GETTEXT_SUPPORT}${GETTEXT_EXTRA_STATUS}")
 message(STATUS "   gettext messages tidying    : ${CMAKE_STATUS_MESSAGE_TIDY}")
-#message(STATUS "   Generate int. help files    : ${CMAKE_STATUS_GEN_USERDOC}")
 message(STATUS "   Doxygen support             : ${CMAKE_STATUS_DOXYGEN_SUPPORT}")
 message(STATUS " ")
 message(STATUS "Build date                     : ${CMAKE_KVIRC_BUILD_DATE}")

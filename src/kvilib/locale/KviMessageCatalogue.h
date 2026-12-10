@@ -27,14 +27,12 @@
 //=============================================================================
 
 #include "kvi_settings.h"
-#include "KviHeapObject.h"
 
 template <typename A, typename B>
 class KviPointerHashTable;
 
 class KviTranslationEntry;
 class QString;
-class QTextCodec;
 
 /**
 * \class KviMessageCatalogue
@@ -43,7 +41,7 @@ class QTextCodec;
 *
 * This file was originally part of KviLocale.h
 */
-class KVILIB_API KviMessageCatalogue : public KviHeapObject
+class KVILIB_API KviMessageCatalogue
 {
 public:
 	/**
@@ -59,7 +57,6 @@ public:
 
 protected:
 	KviPointerHashTable<const char *, KviTranslationEntry> * m_pMessages;
-	QTextCodec * m_pTextCodec;
 
 public:
 	/**

@@ -44,6 +44,7 @@
 #include "KviStringConversion.h"
 #include "KviIrcConnection.h"
 #include "KviIrcConnectionServerInfo.h"
+#include "KviIrcConnectionUserInfo.h"
 #include "KviPixmapUtils.h"
 #include "KviRegExp.h"
 
@@ -483,6 +484,50 @@ void KviUserListView::completeNickBashLike(const QString & szBegin, std::vector<
 		}
 		pEntry = pEntry->m_pNext;
 	}
+
+	QString szOwnNick;
+	if(completeOwnNick(szBegin, QString(), szOwnNick, bAppendMask))
+		pList.push_back(szOwnNick);
+}
+
+bool KviUserListView::completeOwnNick(const QString & szBegin, const QString & szSkipAfter, QString & szBuffer, bool bAppendMask)
+{
+	// In queries our own nickname is not part of the user list,
+	// so it would never be completed (#1982)
+	if(m_pKviWindow->type() != KviWindow::Query)
+		return false;
+
+	KviIrcConnection * pConnection = m_pKviWindow->connection();
+	if(!pConnection)
+		return false;
+
+	const QString & szNick = pConnection->userInfo()->nickName();
+	if(szNick.isEmpty() || (szNick.length() < szBegin.length()))
+		return false;
+
+	if(KviQString::equalCI(szSkipAfter, szNick))
+		return false;
+
+	bool bEqual = KviQString::equalCIN(szBegin, szNick, szBegin.length());
+	if(!bEqual && KVI_OPTION_BOOL(KviOption_boolIgnoreSpecialCharactersInNickCompletion))
+	{
+		QString szTmp = szNick;
+		szTmp.remove(KviRegExp("[^a-zA-Z0-9]"));
+		bEqual = KviQString::equalCIN(szBegin, szTmp, szBegin.length());
+	}
+
+	if(!bEqual)
+		return false;
+
+	szBuffer = szNick;
+	if(bAppendMask)
+	{
+		szBuffer += "!";
+		szBuffer += pConnection->userInfo()->userName();
+		szBuffer += "@";
+		szBuffer += pConnection->userInfo()->hostName();
+	}
+	return true;
 }
 
 bool KviUserListView::completeNickLastAction(const QString & szBegin, const QString & szSkipAfter, QString & szBuffer, bool bAppendMask)
@@ -552,7 +597,7 @@ bool KviUserListView::completeNickLastAction(const QString & szBegin, const QStr
 		}
 		return true;
 	}
-	return false;
+	return completeOwnNick(szBegin, szSkipAfter, szBuffer, bAppendMask);
 }
 
 bool KviUserListView::completeNickStandard(const QString & szBegin, const QString & szSkipAfter, QString & szBuffer, bool bAppendMask)
@@ -612,7 +657,7 @@ bool KviUserListView::completeNickStandard(const QString & szBegin, const QStrin
 		pEntry = pEntry->m_pNext;
 	}
 
-	return false;
+	return completeOwnNick(szBegin, szSkipAfter, szBuffer, bAppendMask);
 }
 
 void KviUserListView::insertUserEntry(const QString & szNnick, KviUserListEntry * pUserEntry)
@@ -1711,6 +1756,28 @@ void KviUserListView::maybeTip(KviUserListToolTip * pTip, const QPoint & pnt)
 				iMins = iMins % 60;
 				szBuffer += R"(<tr><td bgcolor="#E0E0E0"><font color="#000000">)";
 				szBuffer += __tr2qs("Quiet for: <b>%1h %2m %3s</b>").arg(iHours).arg(iMins).arg(iSecs);
+				szBuffer += "</font></td></tr>";
+			}
+
+			// show the highest channel rank as text too: the icon alone isn't always clear
+			QString szRank;
+			if(pEntry->m_iFlags & KviIrcUserEntry::ChanOwner)
+				szRank = __tr2qs("%1 is a channel <b>owner</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::ChanAdmin)
+				szRank = __tr2qs("%1 is a channel <b>administrator</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::Op)
+				szRank = __tr2qs("%1 is a channel <b>operator</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::HalfOp)
+				szRank = __tr2qs("%1 is a channel <b>half-operator</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::Voice)
+				szRank = __tr2qs("%1 is <b>voiced</b>").arg(pEntry->m_szNick);
+			else if(pEntry->m_iFlags & KviIrcUserEntry::UserOp)
+				szRank = __tr2qs("%1 is a channel <b>user-operator</b>").arg(pEntry->m_szNick);
+
+			if(!szRank.isEmpty())
+			{
+				szBuffer += R"(<tr><td bgcolor="#E0E0E0"><font color="#000000">)";
+				szBuffer += szRank;
 				szBuffer += "</font></td></tr>";
 			}
 

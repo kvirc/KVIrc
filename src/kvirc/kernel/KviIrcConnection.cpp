@@ -46,7 +46,6 @@
 #include "KviInternalCommand.h"
 #include "KviMainWindow.h"
 #include "KviMexLinkFilter.h"
-#include "KviMemory.h"
 #include "kvi_debug.h"
 #include "KviChannelWindow.h"
 #include "KviQueryWindow.h"
@@ -67,8 +66,9 @@
 #include "KviNickColors.h"
 #include "KviIrcNetwork.h"
 
+#include <cstdlib>
+#include <cstring>
 #include <QTimer>
-#include <QTextCodec>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -144,7 +144,7 @@ void KviIrcConnection::clearOutputQueue(bool bPrivateMessagesOnly)
 
 void KviIrcConnection::setEncoding(const QString & szEncoding)
 {
-	QTextCodec * c = KviLocale::instance()->codecForName(szEncoding.toLatin1());
+	KviTextCodec * c = KviLocale::instance()->codecForName(szEncoding.toLatin1());
 	if(c == m_pTextCodec)
 		return;
 	if(!c)
@@ -187,7 +187,7 @@ void KviIrcConnection::setupSrvCodec()
 	{
 		m_pSrvCodec = KviLocale::instance()->codecForName(m_pTarget->server()->encoding().toLatin1());
 		if(!m_pSrvCodec)
-			qDebug("KviIrcConnection: can't find QTextCodec for encoding %s", m_pTarget->server()->encoding().toUtf8().data());
+			qDebug("KviIrcConnection: can't find KviTextCodec for encoding %s", m_pTarget->server()->encoding().toUtf8().data());
 	}
 
 	if(!m_pSrvCodec)
@@ -197,7 +197,7 @@ void KviIrcConnection::setupSrvCodec()
 		{
 			m_pSrvCodec = KviLocale::instance()->codecForName(m_pTarget->network()->encoding().toLatin1());
 			if(!m_pSrvCodec)
-				qDebug("KviIrcConnection: can't find QTextCodec for encoding %s", m_pTarget->network()->encoding().toUtf8().data());
+				qDebug("KviIrcConnection: can't find KviTextCodec for encoding %s", m_pTarget->network()->encoding().toUtf8().data());
 		}
 	}
 
@@ -215,7 +215,7 @@ void KviIrcConnection::setupTextCodec()
 	{
 		m_pTextCodec = KviLocale::instance()->codecForName(m_pTarget->server()->textEncoding().toLatin1());
 		if(!m_pTextCodec)
-			qDebug("KviIrcConnection: can't find QTextCodec for encoding %s", m_pTarget->server()->textEncoding().toUtf8().data());
+			qDebug("KviIrcConnection: can't find KviTextCodec for encoding %s", m_pTarget->server()->textEncoding().toUtf8().data());
 	}
 
 	if(!m_pTextCodec)
@@ -225,7 +225,7 @@ void KviIrcConnection::setupTextCodec()
 		{
 			m_pTextCodec = KviLocale::instance()->codecForName(m_pTarget->network()->textEncoding().toLatin1());
 			if(!m_pTextCodec)
-				qDebug("KviIrcConnection: can't find QTextCodec for encoding %s", m_pTarget->network()->textEncoding().toUtf8().data());
+				qDebug("KviIrcConnection: can't find KviTextCodec for encoding %s", m_pTarget->network()->textEncoding().toUtf8().data());
 		}
 	}
 
@@ -860,7 +860,7 @@ bool KviIrcConnection::sendData(const char * pcBuffer, int iBuflen)
 	}
 
 	KviDataBuffer * pData = new KviDataBuffer(iBuflen + 2);
-	KviMemory::move(pData->data(), pcBuffer, iBuflen);
+	std::memmove(pData->data(), pcBuffer, iBuflen);
 	*(pData->data() + iBuflen) = '\r';
 	*(pData->data() + iBuflen + 1) = '\n';
 

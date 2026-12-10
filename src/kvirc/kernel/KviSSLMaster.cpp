@@ -24,6 +24,8 @@
 
 #include "KviSSLMaster.h"
 
+#include <cstdlib>
+
 #ifdef COMPILE_SSL_SUPPORT
 
 #include "KviWindow.h"
@@ -32,21 +34,6 @@
 #include "KviControlCodes.h"
 #include "KviLocale.h"
 #include "KviKvsVariant.h"
-
-#ifdef COMPILE_ON_WINDOWS
-//
-// Since OpenSSL 0.9.8 we need to link in a piece of code from the OpenSSL source.
-// This is their own hack to avoid runtime problems when linking to an OpenSSL library
-// that has been compiled with a different runtime (different options or compiler at all).
-// This file is either installed in ${OPENSSL_INSTALL_ROOT}/include/openssl or
-// in ${OPENSSL_INSTALL_ROOT}/ms/.
-//
-// Failing to include this file manifests itself with an abort when using a certificate.
-// Just before the abort a message box complains about "no OPENSSL_Applink" which is
-// implemented inside applink.c
-//
-#include <applink.c>
-#endif //COMPILE_ON_WINDOWS
 
 namespace KviSSLMaster
 {
@@ -288,7 +275,7 @@ namespace KviSSLMaster
 			char * szTmp = pCert->getX509Base64();
 			QString szBase64(szTmp);
 			pRetBuffer->setString(szBase64);
-			KviMemory::free(szTmp);
+			std::free(szTmp);
 			return true;
 		}
 		if(szQuery.compare("version") == 0)
