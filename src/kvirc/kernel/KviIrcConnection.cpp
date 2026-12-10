@@ -74,6 +74,9 @@
 #include <algorithm>
 #include <memory>
 
+// how long we wait for each server reply while doing SASL authentication
+#define KVI_SASL_TIMEOUT_MSECS 30000
+
 extern KVIRC_API KviIrcServerDataBase * g_pServerDataBase;
 extern KVIRC_API KviProxyDataBase * g_pProxyDataBase;
 
@@ -112,6 +115,9 @@ KviIrcConnection::~KviIrcConnection()
 
 	delete m_pNotifyListTimer;
 	m_pNotifyListTimer = nullptr;
+
+	delete m_pSaslTimeoutTimer;
+	m_pSaslTimeoutTimer = nullptr;
 
 	delete m_pNotifyListManager; // destroy this before the userDb
 	m_pNotifyListManager = nullptr;
@@ -508,9 +514,45 @@ void KviIrcConnection::handleInitialCapAck()
 	}
 
 	if(bUsed)
+	{
 		m_pStateData->setInsideAuthenticate(true);
+
+		// NICK and USER are sent only after SASL is done: if the server never
+		// answers (e.g. its services are down) we would wait until it drops us
+		if(!m_pSaslTimeoutTimer)
+		{
+			m_pSaslTimeoutTimer = new QTimer();
+			m_pSaslTimeoutTimer->setInterval(KVI_SASL_TIMEOUT_MSECS);
+			m_pSaslTimeoutTimer->setSingleShot(true);
+			connect(m_pSaslTimeoutTimer, SIGNAL(timeout()), this, SLOT(saslTimedOut()));
+		}
+		m_pSaslTimeoutTimer->start();
+	}
 	else
+	{
 		endInitialCapNegotiation();
+	}
+}
+
+void KviIrcConnection::saslTimedOut()
+{
+	if(!m_pStateData->isInsideAuthenticate())
+		return;
+
+	m_pConsole->output(KVI_OUT_SYSTEMWARNING, __tr2qs("The server didn't complete SASL authentication within %d seconds"), KVI_SASL_TIMEOUT_MSECS / 1000);
+
+	if(KVI_OPTION_BOOL(KviOption_boolDropConnectionOnSaslFailure))
+	{
+		m_pConsole->output(KVI_OUT_SYSTEMWARNING, __tr2qs("SASL auth failed. Dropping the connection."));
+		m_pStateData->setInsideAuthenticate(false);
+		sendFmtData("QUIT");
+		abort();
+		return;
+	}
+
+	m_pConsole->output(KVI_OUT_SYSTEMWARNING, __tr2qs("Aborting SASL and continuing the login without it"));
+	sendFmtData("AUTHENTICATE *");
+	endInitialCapNegotiation();
 }
 
 void KviIrcConnection::handleAuthenticate(KviCString & szAuth)
@@ -518,6 +560,10 @@ void KviIrcConnection::handleAuthenticate(KviCString & szAuth)
 	//SASL
 	if(!m_pStateData->isInsideAuthenticate())
 		return;
+
+	// the server is answering: give it another full timeout for the next step
+	if(m_pSaslTimeoutTimer)
+		m_pSaslTimeoutTimer->start();
 
 	QByteArray szNick = encodeText(target()->server()->saslNick());
 	QByteArray szPass = encodeText(target()->server()->saslPass());
@@ -542,6 +588,8 @@ void KviIrcConnection::handleInitialCapNak()
 
 void KviIrcConnection::endInitialCapNegotiation()
 {
+	if(m_pSaslTimeoutTimer)
+		m_pSaslTimeoutTimer->stop();
 	m_pStateData->setInsideAuthenticate(false);
 	sendFmtData("CAP END");
 	loginToIrcServer();
@@ -563,6 +611,15 @@ void KviIrcConnection::linkTerminated()
 		m_bIdentdAttached = false;
 	}
 	m_eState = Idle;
+
+	if(m_pStateData->isInsideAuthenticate())
+	{
+		m_pStateData->setInsideAuthenticate(false);
+		m_pConsole->output(KVI_OUT_SYSTEMWARNING, __tr2qs("The connection was closed while waiting for the server to complete SASL authentication"));
+	}
+
+	delete m_pSaslTimeoutTimer;
+	m_pSaslTimeoutTimer = nullptr;
 
 	delete m_pNotifyListManager;
 	m_pNotifyListManager = nullptr;
