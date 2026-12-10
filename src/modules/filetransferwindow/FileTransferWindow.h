@@ -112,6 +112,8 @@ protected:
 	void applyOptions() override;
 	void resizeEvent(QResizeEvent * e) override;
 	void getBaseLogFileName(QString & buffer) override;
+	void saveProperties(KviConfigurationFile * cfg) override;
+	void loadProperties(KviConfigurationFile * cfg) override;
 	FileTransferItem * findItem(KviFileTransfer * t);
 	void fillTransferView();
 	KviFileTransfer * selectedTransfer();
