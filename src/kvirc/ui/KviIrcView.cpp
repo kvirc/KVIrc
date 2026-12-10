@@ -1735,21 +1735,12 @@ void KviIrcView::calculateLineWraps(KviIrcViewLine * ptr, int maxWidth)
 		}
 		else
 		{
-			while(curBlockLen < maxBlockLen)
-			{
-				// FIXME: this is ugly :/
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && curBlockLen < maxBlockLen - 1)
-				{
-					// extract and calculate width of both chars together
-					curBlockWidth += m_pFm->horizontalAdvance(QString(p, 2));
-					curBlockLen += 2;
-					p += 2;
-				} else {
-					curBlockWidth += IRCVIEW_WCHARWIDTH(*p);
-					curBlockLen++;
-					p++;
-				}
-			}
+			// Measure the block as a whole string: summing the cached (rounded) per-character widths
+			// drifts from what drawText() really paints when the font has fractional advances or
+			// kerning (e.g. on macOS), and the next block would then overlap or leave a gap.
+			curBlockLen = maxBlockLen;
+			curBlockWidth = m_pFm->horizontalAdvance(QString(p, curBlockLen));
+			p += curBlockLen;
 		}
 
 		// Check the length
@@ -1978,42 +1969,11 @@ bool KviIrcView::checkSelectionBlock(KviIrcViewLine * line, int bufIndex)
 			// Selection ends and begins in THIS BLOCK!
 			m_pWrappedBlockSelectionInfo->selection_type = KVI_IRCVIEW_BLOCK_SELECTION_CENTRAL;
 			m_pWrappedBlockSelectionInfo->part_1_length = initChar - line->pBlocks[bufIndex].block_start;
-			m_pWrappedBlockSelectionInfo->part_1_width = 0;
 			m_pWrappedBlockSelectionInfo->part_2_length = endChar - initChar;
 			m_pWrappedBlockSelectionInfo->part_3_length = line->pBlocks[bufIndex].block_start + line->pBlocks[bufIndex].block_len - endChar;
-			m_pWrappedBlockSelectionInfo->part_2_width = 0;
-			for(int i = 0; i < m_pWrappedBlockSelectionInfo->part_1_length; i++)
-			{
-				int www;
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && i < m_pWrappedBlockSelectionInfo->part_1_length - 1)
-				{
-					// extract and calculate width of both chars together
-					www = m_pFm->horizontalAdvance(QString(p, 2));
-					p += 2;
-					i++;
-				} else {
-					www = IRCVIEW_WCHARWIDTH(*p);
-					p++;
-				}
-
-				m_pWrappedBlockSelectionInfo->part_1_width += www;
-			}
-			for(int i = 0; i < m_pWrappedBlockSelectionInfo->part_2_length; i++)
-			{
-				int www;
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && i < m_pWrappedBlockSelectionInfo->part_2_length - 1)
-				{
-					// extract and calculate width of both chars together
-					www = m_pFm->horizontalAdvance(QString(p, 2));
-					p += 2;
-					i++;
-				} else {
-					www = IRCVIEW_WCHARWIDTH(*p);
-					p++;
-				}
-
-				m_pWrappedBlockSelectionInfo->part_2_width += www;
-			}
+			m_pWrappedBlockSelectionInfo->part_1_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_1_length));
+			p += m_pWrappedBlockSelectionInfo->part_1_length;
+			m_pWrappedBlockSelectionInfo->part_2_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_2_length));
 			m_pWrappedBlockSelectionInfo->part_3_width = line->pBlocks[bufIndex].block_width - m_pWrappedBlockSelectionInfo->part_1_width - m_pWrappedBlockSelectionInfo->part_2_width;
 			return true;
 		}
@@ -2023,23 +1983,8 @@ bool KviIrcView::checkSelectionBlock(KviIrcViewLine * line, int bufIndex)
 			// Selection ends in THIS BLOCK!
 			m_pWrappedBlockSelectionInfo->selection_type = KVI_IRCVIEW_BLOCK_SELECTION_LEFT;
 			m_pWrappedBlockSelectionInfo->part_1_length = endChar - line->pBlocks[bufIndex].block_start;
-			m_pWrappedBlockSelectionInfo->part_1_width = 0;
-			for(int i = 0; i < m_pWrappedBlockSelectionInfo->part_1_length; i++)
-			{
-				int www;
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && i < m_pWrappedBlockSelectionInfo->part_1_length - 1)
-				{
-					// extract and calculate width of both chars together
-					www = m_pFm->horizontalAdvance(QString(p, 2));
-					p += 2;
-					i++;
-				} else {
-					www = IRCVIEW_WCHARWIDTH(*p);
-					p++;
-				}
-
-				m_pWrappedBlockSelectionInfo->part_1_width += www;
-			}
+			m_pWrappedBlockSelectionInfo->part_1_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_1_length));
+			p += m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_length = line->pBlocks[bufIndex].block_len - m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_width = line->pBlocks[bufIndex].block_width - m_pWrappedBlockSelectionInfo->part_1_width;
 			return true;
@@ -2050,23 +1995,8 @@ bool KviIrcView::checkSelectionBlock(KviIrcViewLine * line, int bufIndex)
 			// Selection begins in THIS BLOCK!
 			m_pWrappedBlockSelectionInfo->selection_type = KVI_IRCVIEW_BLOCK_SELECTION_RIGHT;
 			m_pWrappedBlockSelectionInfo->part_1_length = initChar - line->pBlocks[bufIndex].block_start;
-			m_pWrappedBlockSelectionInfo->part_1_width = 0;
-			for(int i = 0; i < m_pWrappedBlockSelectionInfo->part_1_length; i++)
-			{
-				int www;
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && i < m_pWrappedBlockSelectionInfo->part_1_length - 1)
-				{
-					// extract and calculate width of both chars together
-					www = m_pFm->horizontalAdvance(QString(p, 2));
-					p += 2;
-					i++;
-				} else {
-					www = IRCVIEW_WCHARWIDTH(*p);
-					p++;
-				}
-
-				m_pWrappedBlockSelectionInfo->part_1_width += www;
-			}
+			m_pWrappedBlockSelectionInfo->part_1_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_1_length));
+			p += m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_length = line->pBlocks[bufIndex].block_len - m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_width = line->pBlocks[bufIndex].block_width - m_pWrappedBlockSelectionInfo->part_1_width;
 			return true;
@@ -2104,23 +2034,8 @@ bool KviIrcView::checkSelectionBlock(KviIrcViewLine * line, int bufIndex)
 		{	// Selection begins in THIS BLOCK!
 			m_pWrappedBlockSelectionInfo->selection_type = KVI_IRCVIEW_BLOCK_SELECTION_RIGHT;
 			m_pWrappedBlockSelectionInfo->part_1_length = initChar - line->pBlocks[bufIndex].block_start;
-			m_pWrappedBlockSelectionInfo->part_1_width = 0;
-			for(int i = 0; i < m_pWrappedBlockSelectionInfo->part_1_length; i++)
-			{
-				int www;
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && i < m_pWrappedBlockSelectionInfo->part_1_length - 1)
-				{
-					// extract and calculate width of both chars together
-					www = m_pFm->horizontalAdvance(QString(p, 2));
-					p += 2;
-					i++;
-				} else {
-					www = IRCVIEW_WCHARWIDTH(*p);
-					p++;
-				}
-
-				m_pWrappedBlockSelectionInfo->part_1_width += www;
-			}
+			m_pWrappedBlockSelectionInfo->part_1_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_1_length));
+			p += m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_length = line->pBlocks[bufIndex].block_len - m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_width = line->pBlocks[bufIndex].block_width - m_pWrappedBlockSelectionInfo->part_1_width;
 			return true;
@@ -2159,23 +2074,8 @@ bool KviIrcView::checkSelectionBlock(KviIrcViewLine * line, int bufIndex)
 		{	// Selection ends in THIS BLOCK!
 			m_pWrappedBlockSelectionInfo->selection_type = KVI_IRCVIEW_BLOCK_SELECTION_LEFT;
 			m_pWrappedBlockSelectionInfo->part_1_length = endChar - line->pBlocks[bufIndex].block_start;
-			m_pWrappedBlockSelectionInfo->part_1_width = 0;
-			for(int i = 0; i < m_pWrappedBlockSelectionInfo->part_1_length; i++)
-			{
-				int www;
-				if(IRCVIEW_ISHIGHSURROGATE(*p) && i < m_pWrappedBlockSelectionInfo->part_1_length - 1)
-				{
-					// extract and calculate width of both chars together
-					www = m_pFm->horizontalAdvance(QString(p, 2));
-					p += 2;
-					i++;
-				} else {
-					www = IRCVIEW_WCHARWIDTH(*p);
-					p++;
-				}
-
-				m_pWrappedBlockSelectionInfo->part_1_width += www;
-			}
+			m_pWrappedBlockSelectionInfo->part_1_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_1_length));
+			p += m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_length = line->pBlocks[bufIndex].block_len - m_pWrappedBlockSelectionInfo->part_1_length;
 			m_pWrappedBlockSelectionInfo->part_2_width = line->pBlocks[bufIndex].block_width - m_pWrappedBlockSelectionInfo->part_1_width;
 			return true;
@@ -2768,7 +2668,7 @@ int KviIrcView::getVisibleCharIndexAt(KviIrcViewLine *, int xPos, int yPos)
 						return l->szText.size();
 				}
 				// now, get the right character inside the block
-				int retValue = 0, oldIndex = 0, oldLeft = iLeft;
+				int retValue = 0, oldIndex = 0, oldLeft = iLeft, iBlockLeft = iLeft;
 				QChar curChar;
 				// add the width of each single character until we get the right one
 				while(iLeft < xPos && retValue < l->pBlocks[i].block_len)
@@ -2777,15 +2677,11 @@ int KviIrcView::getVisibleCharIndexAt(KviIrcViewLine *, int xPos, int yPos)
 
 					curChar = l->szText.at(l->pBlocks[i].block_start + retValue);
 					if (IRCVIEW_ISHIGHSURROGATE(curChar)) // Surrogate pair
-					{
-						iLeft += m_pFm->horizontalAdvance(l->szText.mid(l->pBlocks[i].block_start + retValue), 2);
 						retValue+=2;
-					}
 					else
-					{
-						iLeft += (curChar.unicode() < 0xff) ? m_iFontCharacterWidth[curChar.unicode()] : m_pFm->horizontalAdvance(curChar);
 						retValue++;
-					}
+					// measure the whole prefix, like calculateLineWraps() and the painter do
+					iLeft = iBlockLeft + m_pFm->horizontalAdvance(l->szText.mid(l->pBlocks[i].block_start, retValue));
 				}
 
 				// Make the horizontal point delimiting which characters are to be selected be in the middle of the character,
