@@ -248,7 +248,9 @@ private:
 	bool checkMarkerArea(const QPoint & mousePos);
 	void addControlCharacter(KviIrcViewLineChunk * pC, QString & szSelectionText);
 	void reapplyMessageColors();
+#ifdef COMPILE_ZLIB_SUPPORT
 	bool compressLogFile();
+#endif
 public slots:
 	void flushLog();
 	void showToolsPopup();
