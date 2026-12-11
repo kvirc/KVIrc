@@ -1422,32 +1422,30 @@ void KviIrcView::paintEvent(QPaintEvent * p)
 							    block->block_len, block->block_width)
 							break;
 						case KVI_IRCVIEW_BLOCK_SELECTION_LEFT:
-							DRAW_SELECTED_TEXT(pCurTextLine->szText, block->block_start,
-							    m_pWrappedBlockSelectionInfo->part_1_length,
-							    m_pWrappedBlockSelectionInfo->part_1_width)
-							DRAW_NORMAL_TEXT(pCurTextLine->szText, block->block_start + m_pWrappedBlockSelectionInfo->part_1_length,
-							    m_pWrappedBlockSelectionInfo->part_2_length,
-							    m_pWrappedBlockSelectionInfo->part_2_width)
-							break;
 						case KVI_IRCVIEW_BLOCK_SELECTION_RIGHT:
-							DRAW_NORMAL_TEXT(pCurTextLine->szText, block->block_start,
-							    m_pWrappedBlockSelectionInfo->part_1_length,
-							    m_pWrappedBlockSelectionInfo->part_1_width)
-							DRAW_SELECTED_TEXT(pCurTextLine->szText, block->block_start + m_pWrappedBlockSelectionInfo->part_1_length,
-							    m_pWrappedBlockSelectionInfo->part_2_length,
-							    m_pWrappedBlockSelectionInfo->part_2_width)
-							break;
 						case KVI_IRCVIEW_BLOCK_SELECTION_CENTRAL:
-							DRAW_NORMAL_TEXT(pCurTextLine->szText, block->block_start,
-							    m_pWrappedBlockSelectionInfo->part_1_length,
-							    m_pWrappedBlockSelectionInfo->part_1_width)
-							DRAW_SELECTED_TEXT(pCurTextLine->szText, block->block_start + m_pWrappedBlockSelectionInfo->part_1_length,
-							    m_pWrappedBlockSelectionInfo->part_2_length,
-							    m_pWrappedBlockSelectionInfo->part_2_width)
-							DRAW_NORMAL_TEXT(pCurTextLine->szText, block->block_start + m_pWrappedBlockSelectionInfo->part_1_length + m_pWrappedBlockSelectionInfo->part_2_length,
-							    m_pWrappedBlockSelectionInfo->part_3_length,
-							    m_pWrappedBlockSelectionInfo->part_3_width)
-							break;
+						{
+							// Draw the whole block, then draw it again with the selection colors, clipped to
+							// the selected part. Drawing the parts as separate strings would change kerning
+							// and shaping (and break up multi-codepoint emoji), so the text would move.
+							int iBlockLeft = curLeftCoord;
+							int iSelLeft = iBlockLeft;
+							int iSelWidth = m_pWrappedBlockSelectionInfo->part_1_width;
+							if(m_pWrappedBlockSelectionInfo->selection_type != KVI_IRCVIEW_BLOCK_SELECTION_LEFT)
+							{
+								iSelLeft += m_pWrappedBlockSelectionInfo->part_1_width;
+								iSelWidth = m_pWrappedBlockSelectionInfo->part_2_width;
+								if(m_pWrappedBlockSelectionInfo->selection_type == KVI_IRCVIEW_BLOCK_SELECTION_RIGHT && block->block_width < 0)
+									iSelWidth = width() - iSelLeft;
+							}
+							DRAW_NORMAL_TEXT(pCurTextLine->szText, block->block_start, block->block_len, block->block_width)
+							pa.save();
+							pa.setClipRect(iSelLeft, curBottomCoord - m_iFontLineSpacing + m_iFontDescent, iSelWidth, m_iFontLineSpacing, Qt::IntersectClip);
+							curLeftCoord = iBlockLeft;
+							DRAW_SELECTED_TEXT(pCurTextLine->szText, block->block_start, block->block_len, block->block_width)
+							pa.restore();
+						}
+						break;
 						case KVI_IRCVIEW_BLOCK_SELECTION_ICON:
 						{
 							int theWdth = block->block_width;
@@ -1959,7 +1957,7 @@ bool KviIrcView::checkSelectionBlock(KviIrcViewLine * line, int bufIndex)
 			m_pWrappedBlockSelectionInfo->part_3_length = line->pBlocks[bufIndex].block_start + line->pBlocks[bufIndex].block_len - endChar;
 			m_pWrappedBlockSelectionInfo->part_1_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_1_length));
 			p += m_pWrappedBlockSelectionInfo->part_1_length;
-			m_pWrappedBlockSelectionInfo->part_2_width = m_pFm->horizontalAdvance(QString(p, m_pWrappedBlockSelectionInfo->part_2_length));
+			m_pWrappedBlockSelectionInfo->part_2_width = m_pFm->horizontalAdvance(QString(p - m_pWrappedBlockSelectionInfo->part_1_length, m_pWrappedBlockSelectionInfo->part_1_length + m_pWrappedBlockSelectionInfo->part_2_length)) - m_pWrappedBlockSelectionInfo->part_1_width;
 			m_pWrappedBlockSelectionInfo->part_3_width = line->pBlocks[bufIndex].block_width - m_pWrappedBlockSelectionInfo->part_1_width - m_pWrappedBlockSelectionInfo->part_2_width;
 			return true;
 		}
