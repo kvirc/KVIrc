@@ -106,6 +106,7 @@
 #include <QByteArray>
 #include <QMenu>
 #include <QWindow>
+#include <QTextBoundaryFinder>
 
 #include <ctime>
 
@@ -1690,9 +1691,32 @@ void KviIrcView::paintEvent(QPaintEvent * p)
 // The IrcView : calculate line wraps
 //
 
-#define IRCVIEW_ISHIGHSURROGATE(c) ((c).unicode() >= 0xD800 && (c).unicode() <= 0xDBFF)
-#define IRCVIEW_ISLOWSURROGATE(c) ((c).unicode() >= 0xDC00 && (c).unicode() <= 0xDFFF)
-#define IRCVIEW_WCHARWIDTH(c) (((c).unicode() < 0xff) ? m_iFontCharacterWidth[(c).unicode()] : m_pFm->horizontalAdvance(c))
+// Collects the grapheme cluster boundaries of szText, including 0 and szText.size()
+static void ircViewGraphemeBoundaries(const QString & szText, std::vector<int> & boundaries)
+{
+	boundaries.clear();
+	QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, szText);
+	for(qsizetype iPos = 0; iPos != -1; iPos = finder.toNextBoundary())
+		boundaries.push_back(iPos);
+	if(boundaries.back() != szText.size())
+		boundaries.push_back(szText.size());
+}
+
+// Returns the index of the last boundary whose prefix of szText is narrower than iMaxWidth (0 if none)
+static int ircViewLastFittingBoundary(const QFontMetrics * pFm, const QString & szText, const std::vector<int> & boundaries, int iMaxWidth)
+{
+	int iLow = 0;
+	int iHigh = boundaries.size() - 1;
+	while(iLow < iHigh)
+	{
+		int iMid = (iLow + iHigh + 1) / 2;
+		if(pFm->horizontalAdvance(szText.left(boundaries[iMid])) < iMaxWidth)
+			iLow = iMid;
+		else
+			iHigh = iMid - 1;
+	}
+	return iLow;
+}
 
 void KviIrcView::calculateLineWraps(KviIrcViewLine * ptr, int maxWidth)
 {
@@ -1770,20 +1794,18 @@ void KviIrcView::calculateLineWraps(KviIrcViewLine * ptr, int maxWidth)
 		}
 
 		// Need word wrap
-		// First go back to an admissible width
-		while((curLineWidth >= maxWidth) && (curBlockLen > 0))
+		// First go back to the longest admissible prefix of the block,
+		// measured as a whole string and never splitting a grapheme cluster
+		std::vector<int> boundaries;
+		int iFit = 0;
+		if(curBlockLen > 0)
 		{
-			p--;
-			curBlockLen--;
-			if(IRCVIEW_ISLOWSURROGATE(*p) && curBlockLen > 0)
-			{
-				// avoid splitting in the middle of a surrogate pair
-				p--;
-				curBlockLen--;
-				curLineWidth -= m_pFm->horizontalAdvance(QString(p, 2));
-			} else {
-				curLineWidth -= IRCVIEW_WCHARWIDTH(*p);
-			}
+			const QChar * pBlockStart = p - curBlockLen;
+			QString szBlock(pBlockStart, curBlockLen);
+			ircViewGraphemeBoundaries(szBlock, boundaries);
+			iFit = ircViewLastFittingBoundary(m_pFm, szBlock, boundaries, maxWidth - (curLineWidth - curBlockWidth));
+			curBlockLen = boundaries[iFit];
+			p = pBlockStart + curBlockLen;
 		}
 
 		// Now look for a space (or a tabulation)
@@ -1791,15 +1813,6 @@ void KviIrcView::calculateLineWraps(KviIrcViewLine * ptr, int maxWidth)
 		{
 			p--;
 			curBlockLen--;
-			if(IRCVIEW_ISLOWSURROGATE(*p) && curBlockLen > 0)
-			{
-				// avoid splitting in the middle of a surrogate pair
-				p--;
-				curBlockLen--;
-				curLineWidth -= m_pFm->horizontalAdvance(QString(p, 2));
-			} else {
-				curLineWidth -= IRCVIEW_WCHARWIDTH(*p);
-			}
 		}
 
 		if(curBlockLen == 0)
@@ -1821,39 +1834,12 @@ void KviIrcView::calculateLineWraps(KviIrcViewLine * ptr, int maxWidth)
 				goto wrap_line;
 			}
 			// Don't like it....forced wrap here...
-			// Go ahead up to the biggest possible string
-			if(maxBlockLen > 0)
+			// Take the biggest possible string, but at least one grapheme cluster
+			// to avoid a loop when a single cluster is wider than maxWidth
+			if(boundaries.size() > 1)
 			{
-				// avoid a loop when IRCVIEW_WCHARWIDTH(*p) > maxWidth
-				uint uLoopedChars = 0;
-				do
-				{
-					p++;
-					curBlockLen++;
-					uLoopedChars++;
-					if(IRCVIEW_ISHIGHSURROGATE(*p) && curBlockLen < maxBlockLen - 1)
-					{
-						// extract and calculate width of both chars together
-						curLineWidth += m_pFm->horizontalAdvance(QString(p, 2));
-						// add the second char
-						p++;
-						curBlockLen++;
-					} else {
-						curLineWidth += IRCVIEW_WCHARWIDTH(*p);
-					}
-				} while((curLineWidth < maxWidth) && (curBlockLen < maxBlockLen));
-				// Now overrun, go back 1 char (if we ran over at least 2 chars)
-				if(uLoopedChars > 1)
-				{
-					p--;
-					curBlockLen--;
-					if(IRCVIEW_ISLOWSURROGATE(*p) && curBlockLen > 0)
-					{
-						// avoid splitting in the middle of a surrogate pair
-						p--;
-						curBlockLen--;
-					}
-				}
+				curBlockLen = boundaries[iFit > 0 ? iFit : 1];
+				p += curBlockLen;
 			}
 			//K...wrap
 		}
@@ -2667,29 +2653,20 @@ int KviIrcView::getVisibleCharIndexAt(KviIrcViewLine *, int xPos, int yPos)
 					if(i >= l->iBlockCount)
 						return l->szText.size();
 				}
-				// now, get the right character inside the block
-				int retValue = 0, oldIndex = 0, oldLeft = iLeft, iBlockLeft = iLeft;
-				QChar curChar;
-				// add the width of each single character until we get the right one
-				while(iLeft < xPos && retValue < l->pBlocks[i].block_len)
-				{
-					oldIndex = retValue; oldLeft = iLeft;
-
-					curChar = l->szText.at(l->pBlocks[i].block_start + retValue);
-					if (IRCVIEW_ISHIGHSURROGATE(curChar)) // Surrogate pair
-						retValue+=2;
-					else
-						retValue++;
-					// measure the whole prefix, like calculateLineWraps() and the painter do
-					iLeft = iBlockLeft + m_pFm->horizontalAdvance(l->szText.mid(l->pBlocks[i].block_start, retValue));
-				}
+				// now, get the right grapheme cluster inside the block
+				QString szBlock = l->szText.mid(l->pBlocks[i].block_start, l->pBlocks[i].block_len);
+				std::vector<int> boundaries;
+				ircViewGraphemeBoundaries(szBlock, boundaries);
+				// last cluster boundary on the left of the mouse
+				int iIdx = ircViewLastFittingBoundary(m_pFm, szBlock, boundaries, xPos - iLeft);
+				if(iIdx + 1 >= (int)boundaries.size())
+					return l->pBlocks[i].block_start + l->pBlocks[i].block_len;
 
 				// Make the horizontal point delimiting which characters are to be selected be in the middle of the character,
 				// i.e. if the user starts selecting from the left half of a character, select that character too.
 				// This mimics the behavior of most other GUI applications.
-				int iMid = (oldLeft + iLeft) / 2;
-				if (xPos <= iMid)
-					retValue = oldIndex;
+				int iMid = (m_pFm->horizontalAdvance(szBlock.left(boundaries[iIdx])) + m_pFm->horizontalAdvance(szBlock.left(boundaries[iIdx + 1]))) / 2;
+				int retValue = (xPos - iLeft <= iMid) ? boundaries[iIdx] : boundaries[iIdx + 1];
 
 				//printf("%d\n",l->pBlocks[i].block_start+retValue);
 				return l->pBlocks[i].block_start + retValue;
