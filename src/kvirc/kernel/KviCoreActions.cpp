@@ -924,9 +924,10 @@ void KviConnectToServerAction::popupActivated(QAction * pAction)
 		}
 		else
 		{
+			// the action text may be a description: the url is in the data
 			KviCString szCommand;
-			QString szText = szItemText;
-			if(KviIrcUrl::parse(szText.toUtf8().data(), szCommand, KVI_IRCURL_CONTEXT_FIRSTFREE))
+			QString szUrl = pAction->data().toString();
+			if(KviIrcUrl::parse(szUrl.toUtf8().data(), szCommand, KVI_IRCURL_CONTEXT_FIRSTFREE))
 			{
 				KviKvsScript::run(szCommand.ptr(), c);
 			}
