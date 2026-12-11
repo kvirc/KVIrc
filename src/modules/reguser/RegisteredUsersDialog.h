@@ -82,6 +82,11 @@ private:
 
 public:
 	RegisteredUsersDialogItemBase::Types type() { return m_iType; };
+	// sort users and groups by name, ignoring case
+	bool operator<(const QTreeWidgetItem & other) const override
+	{
+		return text(0).compare(other.text(0), Qt::CaseInsensitive) < 0;
+	};
 };
 
 class RegisteredUsersGroupItem : public RegisteredUsersDialogItemBase
@@ -116,7 +121,6 @@ public:
 public:
 	KviRegisteredUser * user() { return m_pUser; };
 	void setUser(KviRegisteredUser * u) { m_pUser = u; };
-	virtual QString key(int, bool) const;
 };
 
 class RegisteredUsersDialog : public QWidget
@@ -136,9 +140,11 @@ public:
 	QPushButton * m_pExportButton;
 	QPushButton * m_pAddGroupButton;
 	QPushButton * m_pSelectAllButton;
+	QLineEdit * m_pFilterEdit;
 
 protected:
 	void fillList();
+	void applyFilter();
 	void editItem(RegisteredUsersDialogItem * i);
 	void editGroup(KviRegisteredUserGroup * group);
 	void closeEvent(QCloseEvent *) override;
@@ -158,6 +164,7 @@ protected slots:
 	void itemDoubleClicked(QTreeWidgetItem * it, int);
 	void rightButtonPressed(QTreeWidgetItem *, QPoint);
 	void moveToGroupMenuClicked(QAction * pAction);
+	void filterTextChanged(const QString &);
 };
 
 #endif
