@@ -351,6 +351,18 @@ void KviIrcServerParser::parseLiteralJoin(KviIrcMessage * msg)
 		if(_OUTPUT_VERBOSE)
 			console->output(KVI_OUT_SYSTEMMESSAGE, __tr2qs("Requesting modes and ban list for \r!c\r%Q\r..."), &channel);
 		msg->connection()->requestQueue()->enqueueChannel(chan);
+
+		// Servers stop replaying the channel history on join to the clients that enabled
+		// the draft/chathistory capability (they expect them to ask for it): ask for it.
+		unsigned int uLines = KVI_OPTION_UINT(KviOption_uintChatHistoryLinesOnJoin);
+		if(uLines && msg->connection()->stateData()->enabledCaps().contains("draft/chathistory"))
+		{
+			int iMaxLines = msg->connection()->serverInfo()->maxChatHistoryLines();
+			if((iMaxLines > 0) && (uLines > (unsigned int)iMaxLines))
+				uLines = iMaxLines;
+			QByteArray szChannel = msg->connection()->encodeText(channel);
+			msg->connection()->sendFmtData("CHATHISTORY LATEST %s * %u", szChannel.data(), uLines);
+		}
 	}
 	else
 	{
@@ -1078,7 +1090,7 @@ void KviIrcServerParser::parseLiteralPrivmsg(KviIrcMessage * msg)
 			if(KVS_TRIGGER_EVENT_6_HALTED(KviEvent_OnQueryMessage, query, szSourceNick, szSourceUser, szSourceHost, szMsgText, (kvs_int_t)(msgtype == KVI_OUT_QUERYPRIVMSGCRYPTED), msg->messageTagsKvsHash()))
 				msg->setHaltOutput();
 
-			if(!KVI_OPTION_STRING(KviOption_stringOnQueryMessageSound).isEmpty() && !query->hasAttention())
+			if(!KVI_OPTION_STRING(KviOption_stringOnQueryMessageSound).isEmpty() && !query->hasAttention() && !msg->isChatHistory())
 			{
 				KviKvsVariantList soundParams(new KviKvsVariant(KVI_OPTION_STRING(KviOption_stringOnQueryMessageSound)));
 				KviKvsScript::run("snd.play $0", query, &soundParams);
@@ -1087,8 +1099,9 @@ void KviIrcServerParser::parseLiteralPrivmsg(KviIrcMessage * msg)
 			// spit out the message text
 			if(!msg->haltOutput())
 			{
-				int iFlags = 0;
-				if(!query->hasAttention(KviWindow::MainWindowIsVisible))
+				// no sounds, popups or flashing for old messages replayed from the server history
+				int iFlags = msg->isChatHistory() ? KviConsoleWindow::NoNotifications : 0;
+				if(!iFlags && !query->hasAttention(KviWindow::MainWindowIsVisible))
 				{
 					if(KVI_OPTION_BOOL(KviOption_boolFlashQueryWindowOnNewMessages))
 					{
@@ -1215,14 +1228,16 @@ void KviIrcServerParser::parseLiteralPrivmsg(KviIrcMessage * msg)
 
 			if(!msg->haltOutput())
 			{
+				// no sounds, popups or flashing for old messages replayed from the server history
+				int iFlags = msg->isChatHistory() ? KviConsoleWindow::NoNotifications : 0;
 				if(szPrefixes.length() > 0)
 				{
 					QString szBroad = QString("[>> %1\r!c\r%2\r] %3").arg(szPrefixes, szTarget, szMsgText);
-					console->outputPrivmsg(chan, msgtype, szSourceNick, szSourceUser, szSourceHost, szBroad, 0, "", "", msg->serverTime());
+					console->outputPrivmsg(chan, msgtype, szSourceNick, szSourceUser, szSourceHost, szBroad, iFlags, "", "", msg->serverTime());
 				}
 				else
 				{
-					console->outputPrivmsg(chan, msgtype, szSourceNick, szSourceUser, szSourceHost, szMsgText, 0, "", "", msg->serverTime());
+					console->outputPrivmsg(chan, msgtype, szSourceNick, szSourceUser, szSourceHost, szMsgText, iFlags, "", "", msg->serverTime());
 				}
 			}
 		}
@@ -1521,9 +1536,10 @@ void KviIrcServerParser::parseLiteralNotice(KviIrcMessage * msg)
 			// spit out the message text
 			if(!msg->haltOutput())
 			{
-				int iFlags = 0;
+				// no sounds, popups or flashing for old messages replayed from the server history
+				int iFlags = msg->isChatHistory() ? KviConsoleWindow::NoNotifications : 0;
 
-				if(!query->hasAttention(KviWindow::MainWindowIsVisible))
+				if(!iFlags && !query->hasAttention(KviWindow::MainWindowIsVisible))
 				{
 					if(KVI_OPTION_BOOL(KviOption_boolFlashQueryWindowOnNewMessages))
 					{
@@ -1669,14 +1685,16 @@ void KviIrcServerParser::parseLiteralNotice(KviIrcMessage * msg)
 
 	if(!msg->haltOutput())
 	{
+		// no sounds, popups or flashing for old messages replayed from the server history
+		int iFlags = msg->isChatHistory() ? KviConsoleWindow::NoNotifications : 0;
 		if(szPrefixes.length() > 0)
 		{
 			QString szBroad = QString("[>> %1\r!c\r%2\r] %3").arg(szPrefixes, szTarget, szMsgText);
-			console->outputPrivmsg(chan, msgtype, szNick, szUser, szHost, szBroad, 0, "", "", msg->serverTime());
+			console->outputPrivmsg(chan, msgtype, szNick, szUser, szHost, szBroad, iFlags, "", "", msg->serverTime());
 		}
 		else
 		{
-			console->outputPrivmsg(chan, msgtype, szNick, szUser, szHost, szMsgText, 0, "", "", msg->serverTime());
+			console->outputPrivmsg(chan, msgtype, szNick, szUser, szHost, szMsgText, iFlags, "", "", msg->serverTime());
 		}
 	}
 }
@@ -2688,4 +2706,72 @@ void KviIrcServerParser::parseLiteralAway(KviIrcMessage * msg)
 
 	if(KVS_TRIGGER_EVENT_4_HALTED(KviEvent_OnAway, console, szNick, szUser, szHost, awayMsg))
 		msg->setHaltOutput();
+}
+
+void KviIrcServerParser::parseLiteralBatch(KviIrcMessage * msg)
+{
+	// BATCH
+	// :prefix BATCH +<reference_tag> <type> [<parameters>...]
+	// :prefix BATCH -<reference_tag>
+
+	// + means start of batch, - means end of batch
+	// all batch messages will contain the message tag @batch=<reference_tag>
+	// multiple batches can be nested and / or interleaved
+
+	QString szPrefix = msg->connection()->decodeText(msg->safePrefix());
+	QString szReferenceTag = msg->connection()->decodeText(msg->safeParam(0));
+	QString szMode;
+	if(!szReferenceTag.isEmpty())
+	{
+		szMode = szReferenceTag.left(1);
+		szReferenceTag.remove(0, 1);
+	}
+
+	if(szReferenceTag.isEmpty() || ((szMode != "+") && (szMode != "-")))
+	{
+		UNRECOGNIZED_MESSAGE(msg, __tr("Invalid BATCH reference tag"));
+		return;
+	}
+
+	KviCString szParms;
+	for(int i = 1; i < msg->paramCount(); ++i)
+	{
+		if(szParms.hasData())
+			szParms.append(' ');
+		szParms.append(msg->params()[i]);
+	}
+	QString szParams = msg->connection()->decodeText(szParms);
+
+	if(KVS_TRIGGER_EVENT_4_HALTED(KviEvent_OnBatch, msg->console(), szPrefix, szMode, szReferenceTag, szParams))
+		msg->setHaltOutput();
+
+	if(szMode == "+")
+	{
+		QString szType = msg->connection()->decodeText(msg->safeParam(1));
+		if(!msg->connection()->stateData()->openBatch(szReferenceTag, szType))
+		{
+			// the server is flooding us with batches: say it only in verbose mode, or we would flood the console too
+			if(_OUTPUT_VERBOSE)
+				msg->console()->output(KVI_OUT_SERVERERROR, __tr2qs("The server opened too many batch transactions without closing them: ignoring batch %Q"), &szReferenceTag);
+			return;
+		}
+		if(!msg->haltOutput() && _OUTPUT_VERBOSE)
+			msg->console()->output(KVI_OUT_BATCH, __tr2qs("Received batch transaction %Q begin: %Q"), &szReferenceTag, &szParams);
+	}
+	else
+	{
+		msg->connection()->stateData()->closeBatch(szReferenceTag);
+		if(!msg->haltOutput() && _OUTPUT_VERBOSE)
+			msg->console()->output(KVI_OUT_BATCH, __tr2qs("Received batch transaction %Q end"), &szReferenceTag);
+	}
+}
+
+void KviIrcServerParser::parseLiteralTagmsg(KviIrcMessage *)
+{
+	// TAGMSG
+	// @<tags> :prefix TAGMSG <target>
+	// Sent to clients that enabled the message-tags capability.
+	// It carries only client tags (typing notifications, reactions...)
+	// that KVIrc doesn't use (yet): ignore it silently instead of
+	// printing it as an unhandled message.
 }

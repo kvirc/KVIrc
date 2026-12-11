@@ -315,6 +315,15 @@ void KviIrcServerParser::parseNumeric005(KviIrcMessage * msg)
 						msg->connection()->serverInfo()->setMaxTopicLen(len);
 				}
 			}
+			else if(kvi_strEqualCIN("CHATHISTORY=", p, 12))
+			{
+				p += 12;
+				QString tmp = p;
+				bool ok;
+				int iLines = tmp.toInt(&ok);
+				if(ok && (iLines >= 0))
+					msg->connection()->serverInfo()->setMaxChatHistoryLines(iLines);
+			}
 			else if(kvi_strEqualCIN("NETWORK=", p, 8))
 			{
 				p += 8;

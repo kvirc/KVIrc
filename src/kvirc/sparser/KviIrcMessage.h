@@ -107,6 +107,8 @@ public:
 	KviKvsHash * messageTagsKvsHash();
 
 	QDateTime serverTime() { return m_time; }
+	// true if this message is part of a "chathistory" BATCH, i.e. it is old history replayed by the server
+	bool isChatHistory();
 
 	bool isEmpty() { return (m_szPrefix.isEmpty() && m_szCommand.isEmpty() && m_pParams.empty()); };
 

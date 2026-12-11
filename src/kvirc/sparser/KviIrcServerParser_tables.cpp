@@ -32,6 +32,7 @@ KviLiteralMessageParseStruct KviIrcServerParser::m_literalParseProcTable[] = {
 	{ "ACCOUNT"      , PTM(parseLiteralAccount)      },
 	{ "AUTHENTICATE" , PTM(parseLiteralAuthenticate) },
 	{ "AWAY"         , PTM(parseLiteralAway)         },
+	{ "BATCH"        , PTM(parseLiteralBatch)        },
 	{ "CAP"          , PTM(parseLiteralCap)          },
 	{ "CHGHOST"      , PTM(parseLiteralChghost)      },
 	{ "ERROR"        , PTM(parseLiteralError)        },
@@ -46,6 +47,7 @@ KviLiteralMessageParseStruct KviIrcServerParser::m_literalParseProcTable[] = {
 	{ "PONG"         , PTM(parseLiteralPong)         },
 	{ "PRIVMSG"      , PTM(parseLiteralPrivmsg)      },
 	{ "QUIT"         , PTM(parseLiteralQuit)         },
+	{ "TAGMSG"       , PTM(parseLiteralTagmsg)       },
 	{ "TOPIC"        , PTM(parseLiteralTopic)        },
 	{ "WALLOPS"      , PTM(parseLiteralWallops)      },
 	{ nullptr        , nullptr                       }
