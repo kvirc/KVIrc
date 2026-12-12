@@ -192,6 +192,7 @@ protected:
 protected:
 	void calcButtonHeight();
 	void insertButton(KviWindowListButton * b);
+	bool sortConsoles();
 
 public:
 	void resizeEvent(QResizeEvent * e) override;
@@ -207,6 +208,7 @@ public:
 	bool setIterationPointer(KviWindowListItem * it) override;
 	void updateActivityMeter() override;
 	void applyOptions() override;
+	void consoleCaptionChanged();
 protected slots:
 	void orientationChangedSlot(Qt::Orientation o);
 	void doLayout();
