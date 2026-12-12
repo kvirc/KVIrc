@@ -1618,7 +1618,10 @@ void KviIrcServerParser::parseCtcpRequestAction(KviCtcpMessage * msg)
 
 	if(bTargetFound)
 	{
-		QString szMsg = QString("\r!n\r%1\r ").arg(msg->pSource->nick());
+		QString szMsg = QString("\r!n\r%1\r").arg(msg->pSource->nick());
+		// color the nickname as in normal messages
+		msg->msg->console()->applySmartNickColor(msg->pSource->nick(), szMsg);
+		szMsg += " ";
 		szMsg += szData;
 		if(bIsChannel)
 		{
