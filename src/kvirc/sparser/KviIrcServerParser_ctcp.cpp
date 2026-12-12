@@ -1618,9 +1618,14 @@ void KviIrcServerParser::parseCtcpRequestAction(KviCtcpMessage * msg)
 
 	if(bTargetFound)
 	{
-		QString szMsg = QString("\r!n\r%1\r").arg(msg->pSource->nick());
-		// color the nickname as in normal messages
+		// show the nickname as in normal messages: smart or user list color, and bold
+		QString szMsg = QString("\r!nc\r%1\r").arg(msg->pSource->nick());
 		msg->msg->console()->applySmartNickColor(msg->pSource->nick(), szMsg);
+		if(KVI_OPTION_BOOL(KviOption_boolBoldedNicks))
+		{
+			szMsg.prepend((char) KviControlCodes::Bold);
+			szMsg.append((char) KviControlCodes::Bold);
+		}
 		szMsg += " ";
 		szMsg += szData;
 		if(bIsChannel)
