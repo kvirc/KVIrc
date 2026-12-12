@@ -618,8 +618,9 @@ void KviIrcConnection::linkTerminated()
 		m_pConsole->output(KVI_OUT_SYSTEMWARNING, __tr2qs("The connection was closed while waiting for the server to complete SASL authentication"));
 	}
 
-	delete m_pSaslTimeoutTimer;
-	m_pSaslTimeoutTimer = nullptr;
+	// don't delete it here: we may be inside its timeout() (saslTimedOut() aborts the link)
+	if(m_pSaslTimeoutTimer)
+		m_pSaslTimeoutTimer->stop();
 
 	delete m_pNotifyListManager;
 	m_pNotifyListManager = nullptr;
