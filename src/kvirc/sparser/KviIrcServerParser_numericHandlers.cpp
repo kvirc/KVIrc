@@ -2721,15 +2721,44 @@ void KviIrcServerParser::parseNumericNoSuchServer(KviIrcMessage * msg)
 	}
 }
 
+// The server says that we're not on a channel that we have a (live) window for.
+// This happens e.g. behind a bouncer that lost its server connection: mark the
+// channel as left, so that $chan.ison and the GUI stop pretending that we're on it.
+static void markChannelAsLeftIfOpen(KviIrcMessage * msg, const QString & szChan)
+{
+	KviChannelWindow * chan = msg->connection()->findChannel(szChan);
+	if(!chan || chan->isDeadChan())
+		return;
+
+	QString szInfo = msg->connection()->decodeText(msg->safeTrailing());
+	chan->output(KVI_OUT_GENERICERROR, __tr2qs("The server says that you're not on this channel (%Q): marking it as left"), &szInfo);
+	chan->setDeadChan();
+}
+
 void KviIrcServerParser::parseNumericNoSuchChannel(KviIrcMessage * msg)
 {
 	// ERR_NOSUCHCHANNEL    403
+	QString szWhat = msg->connection()->decodeText(msg->safeParam(1));
 	if(!msg->haltOutput())
 	{
 		KviWindow * pOut = static_cast<KviWindow *>(msg->console());
-		QString szWhat = msg->connection()->decodeText(msg->safeParam(1));
 		pOut->output(KVI_OUT_GENERICERROR, __tr2qs("%Q: no such channel"), &szWhat);
 	}
+	markChannelAsLeftIfOpen(msg, szWhat);
+}
+
+void KviIrcServerParser::parseNumericNotOnChannel(KviIrcMessage * msg)
+{
+	// ERR_NOTONCHANNEL     442
+	// :prefix 442 <nick> <channel> :You're not on that channel
+	QString szChan = msg->connection()->decodeText(msg->safeParam(1));
+	if(!msg->haltOutput())
+	{
+		QString szInfo = msg->connection()->decodeText(msg->safeTrailing());
+		KviWindow * pOut = static_cast<KviWindow *>(msg->console());
+		pOut->output(KVI_OUT_GENERICERROR, __tr2qs("%Q: %Q"), &szChan, &szInfo);
+	}
+	markChannelAsLeftIfOpen(msg, szChan);
 }
 
 void KviIrcServerParser::parseNumericCannotSendColor(KviIrcMessage * msg)

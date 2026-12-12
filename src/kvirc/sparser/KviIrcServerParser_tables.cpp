@@ -523,7 +523,7 @@ messageParseProc KviIrcServerParser::m_numericParseProcTable[1000] = {
 	nullptr,                                      // 439 ERR_TARGETTOOFAST
 	nullptr,                                      // 440 ERR_SERVICESDOWN
 	nullptr,                                      // 441 ERR_USERNOTINCHANNEL
-	nullptr,                                      // 442 ERR_NOTONCHANNEL
+	PTM(parseNumericNotOnChannel),                // 442 ERR_NOTONCHANNEL
 	PTM(parseNumericUserInChan),                  // 443 ERR_USERONCHANNEL
 	nullptr,                                      // 444 ERR_NOLOGIN
 	nullptr,                                      // 445 ERR_SUMMONDISABLED

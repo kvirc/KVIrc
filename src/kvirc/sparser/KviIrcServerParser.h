@@ -210,6 +210,7 @@ private:
 	void parseNumericCodePageScheme(KviIrcMessage * msg);
 	void parseNumericCannotSend(KviIrcMessage * msg);
 	void parseNumericNoSuchChannel(KviIrcMessage * msg);
+	void parseNumericNotOnChannel(KviIrcMessage * msg);
 	void parseNumericNoSuchServer(KviIrcMessage * msg);
 	void parseNumericTime(KviIrcMessage * msg);
 	void parseNumericHiddenHost(KviIrcMessage * msg);
