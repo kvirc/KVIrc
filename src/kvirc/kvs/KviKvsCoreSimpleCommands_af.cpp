@@ -631,9 +631,14 @@ namespace KviKvsCoreSimpleCommands
 		@title:
 			CTCP
 		@syntax:
-			ctcp [-n] <target:string> <ctcp_data:string>
+			ctcp [-n] [-q] <target:string> <ctcp_data:string>
 		@short:
 			Sends a CTCP message
+		@switches:
+			!sw: -n | --notice
+			Send the CTCP as a reply (through a NOTICE) instead of a request.
+			!sw: -q | --quiet
+			Don't print the [i]CTCP request sent[/i] message in the current window.
 		@description:
 			Sends a CTCP message to the specified <target>.[br]
 			The target may be a nickname, a channel, or a comma separated list of nicknames.[br]
@@ -644,6 +649,8 @@ namespace KviKvsCoreSimpleCommands
 			If <ctcp_data> is the single string [i]ping[/i] then a trailing time string argument
 			is added in order to determine the round trip time when the ping reply comes back.
 			To override this behaviour simply specify your own time string parameter.[br]
+			When a request is sent, a line saying so is printed in the current window,
+			unless the -q switch is specified. Replies (-n) are sent silently.[br]
 			This command is [doc:connection_dependent_commands]connection dependent[/doc].[br]
 		@examples:
 			[example]
@@ -692,6 +699,13 @@ namespace KviKvsCoreSimpleCommands
 		if(!(KVSCSC_pConnection->sendFmtData("%s %s :%c%s%c",
 		       KVSCSC_pSwitches->find('n', "notice") ? "NOTICE" : "PRIVMSG", szT.data(), 0x01, szD.data(), 0x01)))
 			return KVSCSC_pContext->warningNoIrcConnection();
+
+		// let the user know that the request went out: the reply may never come
+		if(!szCtcpCmd.isEmpty() && szCtcpCmd.compare("ACTION", Qt::CaseInsensitive) != 0 && !KVSCSC_pSwitches->find('n', "notice") && !KVSCSC_pSwitches->find('q', "quiet"))
+		{
+			QString szCmd = szCtcpCmd.toUpper();
+			KVSCSC_pWindow->output(KVI_OUT_SYSTEMMESSAGE, __tr2qs("Sent CTCP %Q request to %Q"), &szCmd, &szTarget);
+		}
 
 		return true;
 	}
