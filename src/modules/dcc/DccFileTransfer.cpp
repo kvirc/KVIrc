@@ -68,6 +68,7 @@
 #include <QPalette>
 #include <QTimer>
 #include <QtEndian>
+#include <QElapsedTimer>
 
 #define INSTANT_BANDWIDTH_CHECK_INTERVAL_IN_MSECS 3000
 #define INSTANT_BANDWIDTH_CHECK_INTERVAL_IN_SECS 3
@@ -262,6 +263,11 @@ void DccRecvThread::postMessageEvent(const char * m)
 #define KVI_DCC_RECV_BLOCK_SIZE 16384
 #define KVI_DCC_RECV_75PERCENTOF_BLOCK_SIZE 12280
 
+// After a resume past 4 GiB, iroffer-dinoex takes 32-bit acks for 64-bit ones and closes right
+// after the last byte with our acks unread, so the reset drops the tail (#2270). In that case we
+// ack only the complete file, unless the peer goes quiet waiting for an ack.
+#define KVI_DCC_RECV_ACK_NUDGE_MSECS 2000
+
 void DccRecvThread::run()
 {
 	// take care of sleeping a bit if we can't read stuff
@@ -292,6 +298,11 @@ void DccRecvThread::run()
 
 	bool bSend64BitAck = m_pOpt->bSend64BitAck && (m_pOpt->uTotalFileSize >> 32);
 
+	// See KVI_DCC_RECV_ACK_NUDGE_MSECS
+	bool bHoldAcks = false;
+	bool bAckPending = false;
+	QElapsedTimer lastDataTimer;
+
 	if(m_pOpt->bResume)
 	{
 		if(!m_pFile->open(QIODevice::WriteOnly | QIODevice::Append))
@@ -308,6 +319,9 @@ void DccRecvThread::run()
 			goto exit_dcc;
 		}
 	}
+
+	bHoldAcks = !m_pOpt->bNoAcks && !bSend64BitAck && (m_pOpt->uTotalFileSize >> 32) && (((quint64)m_pFile->pos()) >> 32);
+	lastDataTimer.start();
 
 	if(m_pOpt->bSendZeroAck && (!m_pOpt->bNoAcks))
 	{
@@ -403,6 +417,7 @@ void DccRecvThread::run()
 						m_uInstantReceivedBytes += readLen;
 
 						updateStats();
+						lastDataTimer.restart();
 						// Now send the ack
 						if(m_pOpt->bNoAcks)
 						{
@@ -422,9 +437,16 @@ void DccRecvThread::run()
 						else
 						{
 							// Must send the ack... the peer must close the connection
-
-							if(!sendAck(m_pFile->pos(), bSend64BitAck))
-								break;
+							if(bHoldAcks && ((quint64)m_pFile->pos() < m_pOpt->uTotalFileSize))
+							{
+								bAckPending = true;
+							}
+							else
+							{
+								bAckPending = false;
+								if(!sendAck(m_pFile->pos(), bSend64BitAck))
+									break;
+							}
 						}
 
 						// TLS reads can return a complete record smaller than the buffer.
@@ -530,6 +552,15 @@ void DccRecvThread::run()
 			{
 				// Can't read stuff (can just write)
 				updateStats();
+
+				if(bAckPending && (lastDataTimer.elapsed() >= KVI_DCC_RECV_ACK_NUDGE_MSECS))
+				{
+					// The peer seems to wait for our ack: send it and stop holding acks back
+					bAckPending = false;
+					bHoldAcks = false;
+					if(!sendAck(m_pFile->pos(), bSend64BitAck))
+						break;
+				}
 
 				// sleep up to 300 msecs (if data arrives...we want low exit latency here)
 				if(iFailedSelects < 100)
