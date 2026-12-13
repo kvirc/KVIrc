@@ -24,6 +24,11 @@ class Kvirc < Formula
   uses_from_macos "zlib"
 
   def install
+    # Don't bake Homebrew's compiler shim path into the build info in libkvilib
+    inreplace "CMakeLists.txt",
+              "set(CMAKE_KVIRC_BUILD_COMPILER ${CMAKE_CXX_COMPILER})",
+              "set(CMAKE_KVIRC_BUILD_COMPILER #{ENV.cxx})"
+
     args = %w[
       -DWANT_KDE=OFF
       -DWANT_PERL=OFF
