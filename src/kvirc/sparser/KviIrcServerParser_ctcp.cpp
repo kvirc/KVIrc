@@ -784,7 +784,6 @@ const char * KviIrcServerParser::extractCtcpParameter(const char * p_msg_ptr, QS
 					// we must handle tokens until the end
 					// and otherwise we just run up to the
 					// next breaking space (but that's a bug anyway, heh).
-					buffer += *msg_ptr;
 					bInString = 0;
 					msg_ptr++;
 				}
