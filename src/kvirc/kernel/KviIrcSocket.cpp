@@ -509,6 +509,7 @@ void KviIrcSocket::readHttpProxyErrorData(int)
 		return;
 	}
 
+	cBuffer[iReadLength] = '\0';
 	outputProxyMessage(m_pConsole->decodeText(cBuffer));
 }
 
