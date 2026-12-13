@@ -14,7 +14,6 @@ class Kvirc < Formula
 
   depends_on "cmake" => :build
   depends_on "pkgconf" => :build
-  depends_on :macos
   depends_on "enchant"
   depends_on "openssl@3"
   depends_on "qt5compat" # 5.2.10 still needs Core5Compat; master no longer does
@@ -25,25 +24,34 @@ class Kvirc < Formula
   uses_from_macos "zlib"
 
   def install
-    # On macOS KVIrc always installs into <build>/KVIrc.app, ignoring the prefix.
-    # libkvilib goes to Contents/Frameworks, so point the binary and the modules there.
     args = %w[
       -DWANT_KDE=OFF
       -DWANT_PERL=OFF
       -DWANT_PHONON=OFF
       -DWANT_PYTHON=OFF
       -DWANT_QTWEBENGINE=OFF
-      -DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks
     ]
+    # On macOS KVIrc always installs into <build>/KVIrc.app, ignoring the prefix.
+    # libkvilib goes to Contents/Frameworks, so point the binary and the modules there.
+    # On Linux it is a normal install into the prefix, with libkvilib in lib/.
+    args << if OS.mac?
+      "-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks"
+    else
+      "-DCMAKE_INSTALL_RPATH=#{lib}"
+    end
     system "cmake", "-S", ".", "-B", "build", *args, *std_cmake_args
     system "cmake", "--build", "build"
     system "cmake", "--install", "build"
+
+    return unless OS.mac?
 
     prefix.install "build/KVIrc.app"
     bin.write_exec_script prefix/"KVIrc.app/Contents/MacOS/kvirc"
   end
 
   def caveats
+    return unless OS.mac?
+
     <<~EOS
       KVIrc.app was installed to:
         #{opt_prefix}/KVIrc.app
