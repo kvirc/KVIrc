@@ -473,6 +473,12 @@ KviSSL::Result KviSSL::usePrivateKeyFile(QString key, QString pass)
 		}
 		EVP_PKEY_free(k);
 	}
+	else
+	{
+		// no private key in the file (or a wrong password)
+		fclose(f);
+		return SSLError;
+	}
 
 	fclose(f);
 	return Success;
