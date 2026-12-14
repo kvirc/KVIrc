@@ -562,7 +562,7 @@ const char * KviIrcServerParser::decodeCtcpEscape(const char * msg_ptr, KviCStri
 	// null escape: just append the following
 	// character (thus discarding its semantics)
 
-	buffer.append(msg_ptr);
+	buffer.append(*msg_ptr);
 	return ++msg_ptr;
 }
 
