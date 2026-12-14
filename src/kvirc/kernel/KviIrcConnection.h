@@ -168,6 +168,7 @@ private:
 
 	KviNotifyListManager * m_pNotifyListManager = nullptr; // owned, see restartNotifyList()
 	QTimer * m_pNotifyListTimer = nullptr;       // delayed startup timer for the notify lists
+	QTimer * m_pSaslTimeoutTimer = nullptr;      // gives up on SASL when the server stops answering AUTHENTICATE
 
 	KviLagMeter * m_pLagMeter = nullptr; // owned, may be null (when not running)
 
@@ -981,6 +982,12 @@ private slots:
 	* \return void
 	*/
 	void hostNameLookupTerminated(KviDnsResolver * pDns);
+
+	/**
+	* \brief Called when the server didn't answer an AUTHENTICATE in time
+	* \return void
+	*/
+	void saslTimedOut();
 signals:
 	/**
 	* \brief Emitted when the away state changes
