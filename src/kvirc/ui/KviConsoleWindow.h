@@ -157,6 +157,8 @@ public:
 	};
 	void outputPrivmsg(KviWindow * wnd, int type, const QString & nick,
 	    const QString & user, const QString & host, const QString & msg, int iFlags = 0, const QString & prefix = QString(), const QString & suffix = QString(), const QDateTime & datetime = QDateTime());
+	// wraps szNick (the displayed form of nick) in its smart nick color, if nick coloring is enabled
+	void applySmartNickColor(const QString & nick, QString & szNick);
 	// this applies highlighting to the specified message
 	// and triggers the OnHighlight event.
 	// it returns KVI_OUT_HIGHLIGHT if highlighting was applied

@@ -714,6 +714,62 @@ int KviConsoleWindow::applyHighlighting(KviWindow * wnd, int type, const QString
 	return type;
 }
 
+void KviConsoleWindow::applySmartNickColor(const QString & nick, QString & szNick)
+{
+	if(!KVI_OPTION_BOOL(KviOption_boolColorNicks) || !connection())
+		return;
+
+	QString szNickName = nick; // KviNickColors wants a non-const pointer
+
+	if(KVI_OPTION_BOOL(KviOption_boolUseSpecifiedSmartColorForOwnNick) && QString::compare(nick, connection()->userInfo()->nickName(), Qt::CaseSensitive) == 0)
+	{
+		// it's me
+		szNick.prepend(m_szOwnSmartColor);
+	}
+	else
+	{
+		//search for a cached entry
+		KviIrcUserEntry * pUserEntry = connection()->userDataBase()->find(nick);
+		if(pUserEntry)
+		{
+			int sum = pUserEntry->smartNickColor();
+			if(sum < 0)
+			{
+				// cache miss, create entry
+				sum = KviNickColors::getSmartColorForNick(&szNickName);
+				if(KVI_OPTION_BOOL(KviOption_boolUseSpecifiedSmartColorForOwnNick))
+				{
+					//avoid the use of the color specifier for own nickname
+					if(m_szOwnSmartColor == KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)))
+						sum++;
+				}
+				pUserEntry->setSmartNickColor(sum);
+			}
+
+			szNick.prepend(KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)));
+		}
+		else
+		{
+			/*
+			 * Received a message from a user not in userDataBase: how can this happen?
+			 * - services replaying some log
+			 * - user non joined msging a channel -n
+			 * anyway, better fallback than wrong
+			 */
+			int sum = KviNickColors::getSmartColorForNick(&szNickName);
+			if(KVI_OPTION_BOOL(KviOption_boolUseSpecifiedSmartColorForOwnNick))
+			{
+				//avoid the use of the color specifier for own nickname
+				if(m_szOwnSmartColor == KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)))
+					sum++;
+			}
+			szNick.prepend(KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)));
+		}
+	}
+	szNick.prepend((char) KviControlCodes::Color);
+	szNick.append((char) KviControlCodes::Color);
+}
+
 void KviConsoleWindow::outputPrivmsg(KviWindow * wnd,
     int type,
     const QString & daNick,
@@ -791,56 +847,7 @@ void KviConsoleWindow::outputPrivmsg(KviWindow * wnd,
 	if(bIsChan && KVI_OPTION_BOOL(KviOption_boolShowChannelUserFlagInPrivmsgView))
 		((KviChannelWindow *)wnd)->prependUserFlag(nick, szNick);
 
-	if(KVI_OPTION_BOOL(KviOption_boolColorNicks) && connection())
-	{
-		if(KVI_OPTION_BOOL(KviOption_boolUseSpecifiedSmartColorForOwnNick) && QString::compare(nick, connection()->userInfo()->nickName(), Qt::CaseSensitive) == 0)
-		{
-			// it's me
-			szNick.prepend(m_szOwnSmartColor);
-		}
-		else
-		{
-			//search for a cached entry
-			KviIrcUserEntry * pUserEntry = connection()->userDataBase()->find(nick);
-			if(pUserEntry)
-			{
-				int sum = pUserEntry->smartNickColor();
-				if(sum < 0)
-				{
-					// cache miss, create entry
-					sum = KviNickColors::getSmartColorForNick(&nick);
-					if(KVI_OPTION_BOOL(KviOption_boolUseSpecifiedSmartColorForOwnNick))
-					{
-						//avoid the use of the color specifier for own nickname
-						if(m_szOwnSmartColor == KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)))
-							sum++;
-					}
-					pUserEntry->setSmartNickColor(sum);
-				}
-
-				szNick.prepend(KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)));
-			}
-			else
-			{
-				/*
-				 * Received a message from a user not in userDataBase: how can this happen?
-				 * - services replaying some log
-				 * - user non joined msging a channel -n
-				 * anyway, better fallback than wrong
-				 */
-				int sum = KviNickColors::getSmartColorForNick(&nick);
-				if(KVI_OPTION_BOOL(KviOption_boolUseSpecifiedSmartColorForOwnNick))
-				{
-					//avoid the use of the color specifier for own nickname
-					if(m_szOwnSmartColor == KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)))
-						sum++;
-				}
-				szNick.prepend(KviNickColors::getSmartColor(sum, KVI_OPTION_BOOL(KviOption_boolColorNicksWithBackground)));
-			}
-		}
-		szNick.prepend((char) KviControlCodes::Color);
-		szNick.append((char) KviControlCodes::Color);
-	}
+	applySmartNickColor(nick, szNick);
 
 	if(KVI_OPTION_BOOL(KviOption_boolBoldedNicks))
 	{
