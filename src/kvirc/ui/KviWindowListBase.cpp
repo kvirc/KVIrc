@@ -58,6 +58,9 @@
 #include <QLabel>
 #include <QSplitterHandle>
 
+#include <algorithm>
+#include <vector>
+
 extern QPixmap * g_pActivityMeterPixmap;
 
 //
@@ -521,6 +524,13 @@ void KviWindowListButton::drawButtonLabel(QPainter * pPainter)
 
 void KviWindowListButton::captionChanged()
 {
+	// a console caption changes on connect (e.g. to the network name): keep the IRC contexts sorted
+	if(kviWindow()->type() == KviWindow::Console)
+	{
+		KviClassicWindowList * pList = qobject_cast<KviClassicWindowList *>(g_pMainWindow->windowListWidget());
+		if(pList)
+			pList->consoleCaptionChanged();
+	}
 	update();
 }
 
@@ -689,10 +699,68 @@ void KviClassicWindowList::insertButton(KviWindowListButton * b)
 	m_pButtonList->append(b);
 }
 
+bool KviClassicWindowList::sortConsoles()
+{
+	// insertButton() keeps the windows of each IRC context together and sorted,
+	// but the contexts themselves stay in creation order: sort them by the
+	// console text, like the tree window list does. Returns true if the order changed.
+	if(!KVI_OPTION_BOOL(KviOption_boolSortWindowListItemsByName))
+		return false;
+
+	std::vector<KviWindowListButton *> vAll;
+	std::vector<KviWindowListButton *> vConsoles;
+	for(KviWindowListButton * btn = m_pButtonList->first(); btn; btn = m_pButtonList->next())
+	{
+		vAll.push_back(btn);
+		if(btn->kviWindow()->type() == KviWindow::Console)
+			vConsoles.push_back(btn);
+	}
+
+	std::stable_sort(vConsoles.begin(), vConsoles.end(), [](KviWindowListButton * a, KviWindowListButton * b) {
+		QString szA, szB;
+		KviWindowListBase::getTextForConsole(szA, (KviConsoleWindow *)a->kviWindow());
+		KviWindowListBase::getTextForConsole(szB, (KviConsoleWindow *)b->kviWindow());
+		return szA.compare(szB, Qt::CaseInsensitive) < 0;
+	});
+
+	std::vector<KviWindowListButton *> vSorted;
+	for(auto & pConsole : vConsoles)
+	{
+		for(auto & btn : vAll)
+		{
+			if(btn->kviWindow()->console() == pConsole->kviWindow())
+				vSorted.push_back(btn);
+		}
+	}
+	// windows without an IRC context go last, in their current order
+	for(auto & btn : vAll)
+	{
+		if(std::find(vSorted.begin(), vSorted.end(), btn) == vSorted.end())
+			vSorted.push_back(btn);
+	}
+
+	if(vSorted == vAll)
+		return false;
+
+	m_pButtonList->setAutoDelete(false);
+	m_pButtonList->clear();
+	for(auto & btn : vSorted)
+		m_pButtonList->append(btn);
+	m_pButtonList->setAutoDelete(true);
+	return true;
+}
+
+void KviClassicWindowList::consoleCaptionChanged()
+{
+	if(sortConsoles())
+		doLayout();
+}
+
 KviWindowListItem * KviClassicWindowList::addItem(KviWindow * wnd)
 {
 	KviWindowListButton * b = new KviWindowListButton(m_pBase, wnd, "");
 	insertButton(b);
+	sortConsoles();
 	b->show();
 	doLayout();
 	if(g_pMainWindow->trayIcon())
@@ -825,6 +893,7 @@ void KviClassicWindowList::applyOptions()
 	KviWindowListBase::applyOptions();
 
 	calcButtonHeight();
+	sortConsoles();
 
 	doLayout(); // this will trigger a repaint anyway
 }
