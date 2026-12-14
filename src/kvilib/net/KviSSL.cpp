@@ -356,6 +356,13 @@ bool KviSSL::initContext(Method m)
 		// we have to request the peer certificate, else only the client can see the peer identity, not the server
 		SSL_CTX_set_verify(m_pSSLCtx, SSL_VERIFY_PEER, verify_clientCallback);
 	}
+	else
+	{
+		// Load the system CA store, so the server certificate is verified.
+		// The handshake doesn't fail on a bad certificate (SSL_VERIFY_NONE):
+		// the result is checked with peerCertificateVerified().
+		SSL_CTX_set_default_verify_paths(m_pSSLCtx);
+	}
 
 	SSL_CTX_set_options(m_pSSLCtx,
 		SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1 | SSL_OP_NO_COMPRESSION
@@ -499,7 +506,39 @@ bool KviSSL::setTLSHostname(const char * name)
 {
 	if(!m_pSSL)
 		return false;
+	// Check the certificate against the host we connect to:
+	// an IP address must match an IP SAN, anything else a DNS name
+	X509_VERIFY_PARAM * pParam = SSL_get0_param(m_pSSL);
+	if(!X509_VERIFY_PARAM_set1_ip_asc(pParam, name))
+		X509_VERIFY_PARAM_set1_host(pParam, name, 0);
 	return SSL_set_tlsext_host_name(m_pSSL, name) ? true : false;
+}
+
+bool KviSSL::peerCertificateVerified(QString & szError)
+{
+	if(!m_pSSL)
+		return false;
+	long lResult = SSL_get_verify_result(m_pSSL);
+	if(lResult == X509_V_OK)
+		return true;
+	szError = X509_verify_cert_error_string(lResult);
+	return false;
+}
+
+QString KviSSL::peerCertificateSha256()
+{
+	if(!m_pSSL)
+		return QString();
+	X509 * pCert = SSL_get_peer_certificate(m_pSSL);
+	if(!pCert)
+		return QString();
+	unsigned char digest[EVP_MAX_MD_SIZE];
+	unsigned int uLen = 0;
+	bool bOk = X509_digest(pCert, EVP_sha256(), digest, &uLen) == 1;
+	X509_free(pCert);
+	if(!bOk)
+		return QString();
+	return QString::fromLatin1(QByteArray((const char *)digest, uLen).toHex(':').toUpper());
 }
 
 KviSSL::Result KviSSL::connect()

@@ -182,6 +182,10 @@ public:
 	bool initContext(KviSSL::Method m);
 	void shutdown();
 	bool setTLSHostname(const char * name);
+	// Returns false and sets szError when the peer certificate didn't verify
+	bool peerCertificateVerified(QString & szError);
+	// SHA-256 fingerprint of the peer certificate as AA:BB:..., empty if there is none
+	QString peerCertificateSha256();
 	bool enableADHCiphers();
 	KviSSL::Result connect();
 	KviSSL::Result accept();
