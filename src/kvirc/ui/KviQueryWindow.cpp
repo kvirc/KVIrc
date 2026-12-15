@@ -47,6 +47,7 @@
 #ifdef COMPILE_CRYPT_SUPPORT
 #include "KviCryptEngine.h"
 #include "KviCryptController.h"
+#include "KviCryptKeyManager.h"
 #endif //COMPILE_CRYPT_SUPPORT
 
 #include <QByteArray>
@@ -348,6 +349,12 @@ KviUserListEntry * KviQueryWindow::setTarget(const QString & szNick, const QStri
 
 	KVS_TRIGGER_EVENT_3(KviEvent_OnQueryTargetAdded, this, szNick, szUser, szHost);
 	updateLabelText();
+
+#ifdef COMPILE_CRYPT_SUPPORT
+	// set up the encryption keys remembered for this user, if any
+	// (here and not in the constructor because now user@host is known)
+	KviCryptKeyManager::instance()->restore(this);
+#endif
 
 	return pEntry;
 }

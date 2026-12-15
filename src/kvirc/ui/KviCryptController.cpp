@@ -27,6 +27,7 @@
 #ifdef COMPILE_CRYPT_SUPPORT
 #include "KviCryptController.h"
 #include "KviCryptEngine.h"
+#include "KviCryptKeyManager.h"
 #include "KviWindow.h"
 #include "KviLocale.h"
 #include "kvi_out.h"
@@ -129,8 +130,19 @@ KviCryptController::KviCryptController(QWidget * pParent, KviWindowToolPageButto
 	m_pDecryptHexKeyCheck = new QCheckBox(__tr2qs("Hex"), this);
 	pLayout->addWidget(m_pDecryptHexKeyCheck, 8, 3);
 
+	m_pRememberCheck = new QCheckBox(__tr2qs("Remember the keys for this window"), this);
+	m_pRememberCheck->setToolTip(__tr2qs("Restore this engine and these keys whenever this channel or query is opened again, also after a restart.<br>"
+	                                     "The keys are saved unencrypted in your KVIrc settings folder, in a file only your user account can read."));
+	m_pRememberCheck->setEnabled(KviCryptKeyManager::instance()->canRemember(pWnd));
+	m_pRememberCheck->setChecked(KviCryptKeyManager::instance()->find(pWnd) != nullptr);
+	pLayout->addWidget(m_pRememberCheck, 9, 1, 1, 3);
+
+	QPushButton * pSavedKeysButton = new QPushButton(__tr2qs("Saved Keys..."), this);
+	pLayout->addWidget(pSavedKeysButton, 10, 1);
+	connect(pSavedKeysButton, SIGNAL(clicked()), this, SLOT(savedKeysClicked()));
+
 	m_pOkButton = new QPushButton(__tr2qs("OK"), this);
-	pLayout->addWidget(m_pOkButton, 9, 2, 1, 2);
+	pLayout->addWidget(m_pOkButton, 10, 2, 1, 2);
 	m_pOkButton->setMinimumWidth(80);
 	connect(m_pOkButton, SIGNAL(clicked()), this, SLOT(okClicked()));
 	m_pOkButton->setIcon(*(g_pIconManager->getSmallIcon(KviIconManager::Accept)));
@@ -145,13 +157,19 @@ KviCryptController::KviCryptController(QWidget * pParent, KviWindowToolPageButto
 
 	if(pInfo)
 	{
-		QListWidgetItem * pItem = m_pListBox->findItems(QString(pInfo->m_szEngineName), Qt::MatchFixedString).first();
-		if(pItem)
+		QList<QListWidgetItem *> lItems = m_pListBox->findItems(pInfo->m_szEngineName, Qt::MatchFixedString);
+		if(!lItems.isEmpty())
 		{
 			m_pEnableCheck->setChecked(true);
-			m_pListBox->setCurrentItem(pItem);
+			m_pListBox->setCurrentItem(lItems.first());
 			m_pEnableEncrypt->setChecked(pInfo->m_bDoEncrypt);
 			m_pEnableDecrypt->setChecked(pInfo->m_bDoDecrypt);
+			// show the keys in use instead of empty fields
+			m_pEncryptKeyEdit->setText(pInfo->m_szEncryptKey);
+			m_pEncryptHexKeyCheck->setChecked(pInfo->m_bEncryptKeyIsHex);
+			m_pDecryptKeyEdit->setText(pInfo->m_szDecryptKey);
+			m_pDecryptHexKeyCheck->setChecked(pInfo->m_bDecryptKeyIsHex);
+			enableWidgets(true);
 		}
 		else
 			enableWidgets(false);
@@ -264,131 +282,122 @@ void KviCryptController::okClicked()
 		{
 			if(m_pEnableEncrypt->isChecked() || m_pEnableDecrypt->isChecked())
 			{
-				m_pSessionInfo = allocateCryptSessionInfo();
 				// Reregister the module in case that it has been unloaded
 				// while this dialog was open
 				if(!m_pLastItem->m_szModuleName.isEmpty())
 					(void)g_pModuleManager->getModule(m_pLastItem->m_szModuleName.toUtf8().data());
-				m_pSessionInfo->m_pEngine = g_pCryptEngineManager->allocateEngine(m_pLastItem->m_szName.toUtf8().data());
-				if(!m_pSessionInfo->m_pEngine)
-				{
-					m_pWindow->output(KVI_OUT_SYSTEMERROR, __tr2qs("Encryption: can't create an engine instance: encryption disabled"));
-					delete m_pSessionInfo;
-					m_pSessionInfo = nullptr;
-				}
-				else
-				{
-					// initialize the engine
-					if(!initializeEngine(m_pSessionInfo->m_pEngine))
-					{
-						QString szErrStr = m_pSessionInfo->m_pEngine->lastError();
-						g_pCryptEngineManager->deallocateEngine(m_pSessionInfo->m_pEngine);
-						delete m_pSessionInfo;
-						m_pSessionInfo = nullptr;
-						m_pWindow->output(KVI_OUT_SYSTEMERROR, __tr2qs("Encryption: can't initialize the engine: %s"), szErrStr.toUtf8().data());
-					}
-					else
-					{
-						// ok, engine ready and waiting...
-						m_pSessionInfo->m_szEngineName = m_pLastItem->m_szName;
-						m_pSessionInfo->m_bDoEncrypt = m_pEnableEncrypt->isChecked();
-						m_pSessionInfo->m_bDoDecrypt = m_pEnableDecrypt->isChecked();
-					}
-				}
+
+				KviCryptSessionInfo settings;
+				settings.m_szEngineName = m_pLastItem->m_szName;
+				settings.m_bDoEncrypt = m_pEnableEncrypt->isChecked();
+				settings.m_bDoDecrypt = m_pEnableDecrypt->isChecked();
+				settings.m_szEncryptKey = m_pEncryptKeyEdit->text();
+				settings.m_szDecryptKey = m_pDecryptKeyEdit->text();
+				settings.m_bEncryptKeyIsHex = m_pEncryptHexKeyCheck->isChecked();
+				settings.m_bDecryptKeyIsHex = m_pDecryptHexKeyCheck->isChecked();
+
+				m_pSessionInfo = createSessionInfo(m_pWindow, settings);
 			}
 			else
 				m_pWindow->output(KVI_OUT_SYSTEMERROR, __tr2qs("Encryption: you have to enable encryption and/or decryption for the engine to work"));
 		}
 	}
+
+	if(m_pRememberCheck->isEnabled())
+	{
+		if(!m_pRememberCheck->isChecked() || !m_pEnableCheck->isChecked())
+			KviCryptKeyManager::instance()->forget(m_pWindow);
+		else if(m_pSessionInfo)
+			KviCryptKeyManager::instance()->remember(m_pWindow, m_pSessionInfo);
+	}
+
 	emit done();
 }
 
-bool KviCryptController::initializeEngine(KviCryptEngine * pEngine)
+void KviCryptController::savedKeysClicked()
 {
-	KviCString szEncryptKey;
-	KviCString szDecryptKey;
+	KviCryptKeyManager::instance()->showDialog(this);
+	// the entry of this window might have been removed
+	m_pRememberCheck->setChecked(KviCryptKeyManager::instance()->find(m_pWindow) != nullptr);
+}
+
+KviCryptSessionInfo * KviCryptController::createSessionInfo(KviWindow * pWnd, const KviCryptSessionInfo & settings)
+{
+	KviCryptEngine * pEngine = g_pCryptEngineManager->allocateEngine(settings.m_szEngineName);
+	if(!pEngine)
+	{
+		pWnd->output(KVI_OUT_SYSTEMERROR, __tr2qs("Encryption: can't create an engine instance: encryption disabled"));
+		return nullptr;
+	}
+
+	if(!initializeEngine(pEngine, settings))
+	{
+		QString szErrStr = pEngine->lastError();
+		g_pCryptEngineManager->deallocateEngine(pEngine);
+		pWnd->output(KVI_OUT_SYSTEMERROR, __tr2qs("Encryption: can't initialize the engine: %s"), szErrStr.toUtf8().data());
+		return nullptr;
+	}
+
+	// ok, engine ready and waiting...
+	KviCryptSessionInfo * pInfo = allocateCryptSessionInfo();
+	*pInfo = settings;
+	pInfo->m_pEngine = pEngine;
+	return pInfo;
+}
+
+KviCString KviCryptController::keyData(const QString & szKey, bool bHex)
+{
+	bool bEcb = false, bOld = false;
+	KviCString szKeyText = szKey;
+	KviCString szData = "";
+
+	if(kvi_strEqualCIN("ecb:", szKeyText.ptr(), 4) && (szKeyText.len() > 4))
+	{
+		szKeyText.cutLeft(4);
+		bEcb = true;
+	}
+	else if(kvi_strEqualCIN("old:", szKeyText.ptr(), 4) && (szKeyText.len() > 4))
+	{
+		szKeyText.cutLeft(4);
+		bOld = true;
+	}
+	else if(kvi_strEqualCIN("cbc:", szKeyText.ptr(), 4))
+	{
+		szKeyText.cutLeft(4);
+	}
+
+	if(bHex)
+	{
+		char * pcTmpKey;
+		if(szKeyText.hexToBuffer(&pcTmpKey, false))
+		{
+			szData = pcTmpKey;
+			KviCString::freeBuffer(pcTmpKey);
+		}
+	}
+	else
+	{
+		szData = szKeyText;
+	}
+	if(bEcb)
+		szData.prepend("ecb:");
+	else if(bOld)
+		szData.prepend("old:");
+	return szData;
+}
+
+bool KviCryptController::initializeEngine(KviCryptEngine * pEngine, const KviCryptSessionInfo & settings)
+{
 	KviCString szEncKey = "";
 	KviCString szDecKey = "";
 
-	if(m_pEnableEncrypt->isChecked())
-	{
-		bool bEcb = false, bOld = false;
-		szEncryptKey = m_pEncryptKeyEdit->text();
-		if(kvi_strEqualCIN("ecb:", szEncryptKey.ptr(), 4) && (szEncryptKey.len() > 4))
-		{
-			szEncryptKey.cutLeft(4);
-			bEcb = true;
-		}
-		else if(kvi_strEqualCIN("old:", szEncryptKey.ptr(), 4) && (szEncryptKey.len() > 4))
-		{
-			szEncryptKey.cutLeft(4);
-			bOld = true;
-		}
-		else if(kvi_strEqualCIN("cbc:", szEncryptKey.ptr(), 4))
-		{
-			szEncryptKey.cutLeft(4);
-		}
+	if(settings.m_bDoEncrypt)
+		szEncKey = keyData(settings.m_szEncryptKey, settings.m_bEncryptKeyIsHex);
 
-		if(m_pEncryptHexKeyCheck->isChecked())
-		{
-			char * pcTmpKey;
-			if(szEncryptKey.hexToBuffer(&pcTmpKey, false))
-			{
-				szEncKey = pcTmpKey;
-				KviCString::freeBuffer(pcTmpKey);
-			}
-		}
-		else
-		{
-			szEncKey = szEncryptKey;
-		}
-		if(bEcb)
-			szEncKey.prepend("ecb:");
-		else if(bOld)
-			szEncKey.prepend("old:");
-	}
+	if(settings.m_bDoDecrypt)
+		szDecKey = keyData(settings.m_szDecryptKey, settings.m_bDecryptKeyIsHex);
 
-	if(m_pEnableDecrypt->isChecked())
-	{
-		bool bEcb = false, bOld = false;
-		szDecryptKey = m_pDecryptKeyEdit->text();
-		if(kvi_strEqualCIN("ecb:", szDecryptKey.ptr(), 4) && (szDecryptKey.len() > 4))
-		{
-			szDecryptKey.cutLeft(4);
-			bEcb = true;
-		}
-		else if(kvi_strEqualCIN("old:", szDecryptKey.ptr(), 4) && (szDecryptKey.len() > 4))
-		{
-			szDecryptKey.cutLeft(4);
-			bOld = true;
-		}
-		else if(kvi_strEqualCIN("cbc:", szDecryptKey.ptr(), 4))
-		{
-			szDecryptKey.cutLeft(4);
-		}
-
-		if(m_pDecryptHexKeyCheck->isChecked())
-		{
-			char * pcTmpKey;
-			if(szDecryptKey.hexToBuffer(&pcTmpKey, false))
-			{
-				szDecKey = pcTmpKey;
-				KviCString::freeBuffer(pcTmpKey);
-			}
-		}
-		else
-		{
-			szDecKey = szDecryptKey;
-		}
-		if(bEcb)
-			szDecKey.prepend("ecb:");
-		else if(bOld)
-			szDecKey.prepend("old:");
-	}
-
-	bool bRet = pEngine->init(szEncKey.ptr(), szEncKey.len(), szDecKey.ptr(), szDecKey.len());
-
-	return bRet;
+	return pEngine->init(szEncKey.ptr(), szEncKey.len(), szDecKey.ptr(), szDecKey.len());
 }
 
 KviCryptSessionInfo * KviCryptController::getNewSessionInfo()
