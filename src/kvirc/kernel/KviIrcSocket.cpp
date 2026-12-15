@@ -37,6 +37,11 @@
 #include "KviIrcLink.h"
 #include "KviIrcConnection.h"
 #include "KviDataBuffer.h"
+#include "KviApplication.h"
+#include "KviConfigurationFile.h"
+#include "KviMainWindow.h"
+#include "KviQString.h"
+#include "kvi_confignames.h"
 
 #ifdef COMPILE_SSL_SUPPORT
 #include "KviSSLMaster.h"
@@ -44,6 +49,9 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <QMessageBox>
+#include <QPointer>
+#include <QPushButton>
 #include <QTimer>
 #include <QSocketNotifier>
 #include <memory>
@@ -1321,6 +1329,81 @@ void KviIrcSocket::printSSLPeerCertificate()
 	}
 }
 
+bool KviIrcSocket::checkSSLPeerCertificate()
+{
+	QString szError;
+	if(m_pSSL->peerCertificateVerified(szError))
+		return true;
+
+	QString szHost = m_pIrcServer->hostName();
+	QString szKey = QString("%1:%2").arg(szHost).arg(m_pIrcServer->port());
+	QString szFingerprint = m_pSSL->peerCertificateSha256();
+
+	QString szCertFile;
+	g_pApp->getLocalKvircDirectory(szCertFile, KviApplication::Config, KVI_CONFIGFILE_TRUSTEDCERTIFICATES);
+
+	{
+		KviConfigurationFile cfg(szCertFile, KviConfigurationFile::Read);
+		cfg.setGroup("TrustedCertificates");
+		if(!szFingerprint.isEmpty() && (cfg.readEntry(szKey) == szFingerprint))
+		{
+			m_pConsole->output(KVI_OUT_SSL,
+			    __tr2qs("[SSL]: the server certificate could not be verified (%Q), but you have chosen to trust it for %Q"),
+			    &szError, &szKey);
+			return true;
+		}
+	}
+
+	m_pConsole->output(KVI_OUT_SSL,
+	    __tr2qs("[SSL WARNING]: the server certificate could not be verified for %Q (%Q), SHA-256 fingerprint %Q"),
+	    &szKey, &szError, &szFingerprint);
+
+	// Don't let the connection time out while the user is reading
+	if(m_pTimeoutTimer)
+		m_pTimeoutTimer->stop();
+
+	QPointer<KviIrcSocket> pThis(this);
+
+	QMessageBox msg(g_pMainWindow);
+	msg.setIcon(QMessageBox::Warning);
+	msg.setWindowTitle(__tr2qs("Untrusted SSL Certificate - KVIrc"));
+	msg.setTextFormat(Qt::RichText);
+	msg.setText(__tr2qs("<b>The SSL certificate of %1 could not be verified.</b><br><br>"
+	                    "Reason: %2<br>"
+	                    "SHA-256 fingerprint:<br><tt>%3</tt><br><br>"
+	                    "Someone may be intercepting the connection. If the server uses a "
+	                    "self-signed certificate, check the fingerprint with the server "
+	                    "operators before you trust it.<br><br>"
+	                    "<b>Do you want to connect anyway?</b>")
+	                .arg(KviQString::toHtmlEscaped(szKey), KviQString::toHtmlEscaped(szError), szFingerprint));
+	QPushButton * pCancelButton = msg.addButton(__tr2qs("Cancel"), QMessageBox::RejectRole);
+	QPushButton * pOnceButton = msg.addButton(__tr2qs("Connect Once"), QMessageBox::AcceptRole);
+	QPushButton * pAlwaysButton = msg.addButton(__tr2qs("Always Trust This Certificate"), QMessageBox::AcceptRole);
+	msg.setDefaultButton(pCancelButton);
+	msg.setEscapeButton(pCancelButton);
+	msg.exec();
+
+	if(!pThis || !m_pSSL)
+		return false; // the connection was closed while the dialog was open
+
+	if((msg.clickedButton() == pAlwaysButton) && !szFingerprint.isEmpty())
+	{
+		KviConfigurationFile cfg(szCertFile, KviConfigurationFile::ReadWrite);
+		cfg.setGroup("TrustedCertificates");
+		cfg.writeEntry(szKey, szFingerprint);
+		return true;
+	}
+
+	if(msg.clickedButton() == pOnceButton)
+		return true;
+
+	m_pConsole->output(KVI_OUT_SSL, __tr2qs("[SSL]: connection refused: the server certificate is not trusted"));
+	// The user said no: OperationAborted keeps the context from reconnecting (and asking again)
+	raiseError(KviError::OperationAborted);
+	reset();
+	return false;
+}
+
 void KviIrcSocket::printSSLCipherInfo()
 {
 	KviSSLCipherInfo * ci = m_pSSL->getCurrentCipherInfo();
@@ -1376,11 +1459,15 @@ void KviIrcSocket::doSSLHandshake(int)
 	switch(m_pSSL->connect())
 	{
 		case KviSSL::Success:
+		{
 			// done!
 			printSSLCipherInfo();
 			printSSLPeerCertificate();
+			if(!checkSSLPeerCertificate())
+				return; // refused, or the connection went away meanwhile
 			linkUp();
-			break;
+		}
+		break;
 		case KviSSL::WantRead:
 			m_pRsn = new QSocketNotifier((int)m_sock, QSocketNotifier::Read);
 			QObject::connect(m_pRsn, SIGNAL(activated(int)), this, SLOT(doSSLHandshake(int)));

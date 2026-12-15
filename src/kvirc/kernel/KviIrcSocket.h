@@ -273,6 +273,15 @@ protected:
 	void printSSLPeerCertificate();
 
 	/**
+	* \brief Checks the SSL certificate of the server
+	*
+	* When it doesn't verify and the user hasn't trusted it before, asks
+	* the user whether to go on.
+	* \return true if the connection can go on
+	*/
+	bool checkSSLPeerCertificate();
+
+	/**
 	* \brief Prints the SSL cipher used
 	* \return void
 	*/
