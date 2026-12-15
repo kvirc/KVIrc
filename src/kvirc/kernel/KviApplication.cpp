@@ -1920,44 +1920,61 @@ void KviApplication::addRecentServer(const QString & szServer)
 }
 
 // Helper for KviApplication::fillRecentServersPopup()
-// Builds the menu label of a recent server url: the description of the matching
-// server in the server database (or its network name) followed by the url.
-// Falls back to the plain url if there is no match or the match is ambiguous.
-static QString recent_server_label(const QString & szUrl)
+// Adds the menu entries of a recent server url. If the url matches entries of the
+// server database, one entry is added for each of them, labeled with the server
+// description (or its network name) followed by the url: a bouncer can have
+// several entries with the same host and port, one for each of its connections.
+// The action data is { url, server id }: the id is empty if nothing matched.
+static void add_recent_server_actions(QMenu * pMenu, const QString & szUrl)
 {
+	struct RecentServerEntry
+	{
+		QString szLabel;
+		QString szId;
+	};
+	std::vector<RecentServerEntry> entries;
+
 	KviIrcUrlParts urlParts;
 	KviIrcUrl::split(szUrl, urlParts);
-	if(urlParts.iError & KviIrcUrl::InvalidUrl)
-		return szUrl;
-
-	QString szName;
-	KviPointerHashTableIterator<QString, KviIrcNetwork> it(*(g_pServerDataBase->recordDict()));
-	while(KviIrcNetwork * pNetwork = it.current())
+	if(!(urlParts.iError & KviIrcUrl::InvalidUrl))
 	{
-		for(KviIrcServer * pServer = pNetwork->serverList()->first(); pServer; pServer = pNetwork->serverList()->next())
+		KviPointerHashTableIterator<QString, KviIrcNetwork> it(*(g_pServerDataBase->recordDict()));
+		while(KviIrcNetwork * pNetwork = it.current())
 		{
-			if(!KviQString::equalCI(pServer->hostName(), urlParts.szHost))
-				continue;
-			if((pServer->port() != urlParts.iPort) || (pServer->useSSL() != urlParts.bSsl))
-				continue;
+			for(KviIrcServer * pServer = pNetwork->serverList()->first(); pServer; pServer = pNetwork->serverList()->next())
+			{
+				if(!KviQString::equalCI(pServer->hostName(), urlParts.szHost))
+					continue;
+				if((pServer->port() != urlParts.iPort) || (pServer->useSSL() != urlParts.bSsl) || (pServer->isIPv6() != urlParts.bIPv6))
+					continue;
+				if(pServer->id().isEmpty())
+					continue;
 
-			QString szCandidate = pServer->description().isEmpty() ? pNetwork->name() : pServer->description();
-			if(szCandidate.isEmpty())
-				continue;
-			// several entries with different names (e.g. a bouncer): don't guess
-			if(!szName.isEmpty() && szName != szCandidate)
-				return szUrl;
-			szName = szCandidate;
+				QString szName = pServer->description().isEmpty() ? pNetwork->name() : pServer->description();
+				if(szName.isEmpty())
+					continue;
+				// a single '&' would be shown as a shortcut marker in the menu
+				szName.replace(QLatin1String("&"), QLatin1String("&&"));
+				entries.push_back({ QString("%1 (%2)").arg(szName, szUrl), pServer->id() });
+			}
+			++it;
 		}
-		++it;
 	}
 
-	if(szName.isEmpty())
-		return szUrl;
+	// the server database is a hash table: keep the menu order stable
+	std::sort(entries.begin(), entries.end(), [](const RecentServerEntry & a, const RecentServerEntry & b) {
+		return QString::localeAwareCompare(a.szLabel, b.szLabel) < 0;
+	});
 
-	// a single '&' would be shown as a shortcut marker in the menu
-	szName.replace(QLatin1String("&"), QLatin1String("&&"));
-	return QString("%1 (%2)").arg(szName, szUrl);
+	if(entries.empty())
+		entries.push_back({ szUrl, QString() });
+
+	for(auto & e : entries)
+	{
+		// the label is not an url: keep the url and the server id in the data
+		QAction * pAction = pMenu->addAction(*(g_pIconManager->getSmallIcon(KviIconManager::Server)), e.szLabel);
+		pAction->setData(QStringList{ szUrl, e.szId });
+	}
 }
 
 void KviApplication::fillRecentServersPopup(QMenu * pMenu)
@@ -1968,10 +1985,27 @@ void KviApplication::fillRecentServersPopup(QMenu * pMenu)
 	{
 		if(it == "")
 			continue;
-		// the label may contain the server description: keep the url in the data
-		QAction * pAction = pMenu->addAction(*(g_pIconManager->getSmallIcon(KviIconManager::Server)), recent_server_label(it));
-		pAction->setData(it);
+		add_recent_server_actions(pMenu, it);
 	}
+}
+
+void KviApplication::connectToRecentServer(QAction * pAction, KviConsoleWindow * pConsole)
+{
+	QStringList lData = pAction->data().toStringList();
+	if(lData.size() < 2)
+		return;
+
+	if(!lData.at(1).isEmpty())
+	{
+		// connect to exactly the server database entry shown in the menu
+		KviKvsVariantList vParams{ new KviKvsVariant{ QString("id:%1").arg(lData.at(1)) } };
+		KviKvsScript::run("server -u $0", pConsole, &vParams);
+		return;
+	}
+
+	KviCString szCommand;
+	if(KviIrcUrl::parse(lData.at(0).toUtf8().data(), szCommand, KVI_IRCURL_CONTEXT_FIRSTFREE))
+		KviKvsScript::run(szCommand.ptr(), pConsole);
 }
 
 void KviApplication::fillRecentNicknamesPopup(QMenu * pMenu, KviConsoleWindow * pConsole)

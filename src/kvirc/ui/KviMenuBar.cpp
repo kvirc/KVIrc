@@ -262,13 +262,7 @@ void KviMenuBar::newConnectionToServer(QAction * pAction)
 		}
 		else
 		{
-			// the action text may be a description: the url is in the data
-			QString szUrl = pAction->data().toString();
-			KviCString szCommand;
-			if(KviIrcUrl::parse(szUrl.toUtf8().data(), szCommand, KVI_IRCURL_CONTEXT_FIRSTFREE))
-			{
-				KviKvsScript::run(szCommand.ptr(), g_pApp->activeConsole());
-			}
+			g_pApp->connectToRecentServer(pAction, g_pApp->activeConsole());
 		}
 	}
 }

@@ -56,6 +56,7 @@ class KviWindow;
 class KviIpcSentinel;
 #endif // !COMPILE_NO_IPC
 
+class QAction;
 class QMenu;
 class KviTalListBox;
 class KviConsoleWindow;
@@ -324,6 +325,8 @@ public:
 
 	void addRecentServer(const QString & server);
 	void fillRecentServersPopup(QMenu * m);
+	// connects to the entry of a menu filled by fillRecentServersPopup()
+	void connectToRecentServer(QAction * pAction, KviConsoleWindow * pConsole);
 	void fillRecentNicknamesPopup(QMenu * m, KviConsoleWindow * pConsole);
 	void fillRecentChannelsPopup(QMenu * m, KviConsoleWindow * pConsole);
 	//

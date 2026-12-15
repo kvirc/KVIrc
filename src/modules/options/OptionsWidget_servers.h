@@ -214,7 +214,7 @@ private:
 	void fillServerList();
 	void saveLastItem();
 	IrcServerOptionsTreeWidgetItem * findNetItem(const QString & netname);
-	void selectBestServerByUrl(const QString & szUrl);
+	void selectBestServerByUrl(const QString & szUrl, const QString & szId = QString());
 protected slots:
 	void slotShowThisDialogAtStartupSelectorDestroyed();
 	void importerDead();
