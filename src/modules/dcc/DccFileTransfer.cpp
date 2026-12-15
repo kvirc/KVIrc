@@ -265,7 +265,9 @@ void DccRecvThread::postMessageEvent(const char * m)
 
 // After a resume past 4 GiB, iroffer-dinoex takes 32-bit acks for 64-bit ones and closes right
 // after the last byte with our acks unread, so the reset drops the tail (#2270). In that case we
-// ack only the complete file, unless the peer goes quiet waiting for an ack.
+// hold back the acks for the last 2 GiB (a 32-bit ack can't tell more than 4 GiB apart), unless
+// the peer goes quiet waiting for an ack.
+#define KVI_DCC_RECV_ACK_HOLD_BYTES 0x80000000ULL
 #define KVI_DCC_RECV_ACK_NUDGE_MSECS 2000
 
 void DccRecvThread::run()
@@ -298,7 +300,7 @@ void DccRecvThread::run()
 
 	bool bSend64BitAck = m_pOpt->bSend64BitAck && (m_pOpt->uTotalFileSize >> 32);
 
-	// See KVI_DCC_RECV_ACK_NUDGE_MSECS
+	// See KVI_DCC_RECV_ACK_HOLD_BYTES
 	bool bHoldAcks = false;
 	bool bAckPending = false;
 	QElapsedTimer lastDataTimer;
@@ -437,15 +439,16 @@ void DccRecvThread::run()
 						else
 						{
 							// Must send the ack... the peer must close the connection
-							if(bHoldAcks && ((quint64)m_pFile->pos() < m_pOpt->uTotalFileSize))
+							quint64 uPos = m_pFile->pos();
+							if(bHoldAcks && (uPos < m_pOpt->uTotalFileSize) && (m_pOpt->uTotalFileSize - uPos < KVI_DCC_RECV_ACK_HOLD_BYTES))
 							{
 								bAckPending = true;
 							}
 							else
 							{
-								bAckPending = false;
-								if(!sendAck(m_pFile->pos(), bSend64BitAck))
+								if(!sendAck(uPos, bSend64BitAck))
 									break;
+								bAckPending = false;
 							}
 						}
 
@@ -556,10 +559,10 @@ void DccRecvThread::run()
 				if(bAckPending && (lastDataTimer.elapsed() >= KVI_DCC_RECV_ACK_NUDGE_MSECS))
 				{
 					// The peer seems to wait for our ack: send it and stop holding acks back
-					bAckPending = false;
 					bHoldAcks = false;
 					if(!sendAck(m_pFile->pos(), bSend64BitAck))
 						break;
+					bAckPending = false;
 				}
 
 				// sleep up to 300 msecs (if data arrives...we want low exit latency here)
