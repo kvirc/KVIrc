@@ -262,12 +262,7 @@ void KviMenuBar::newConnectionToServer(QAction * pAction)
 		}
 		else
 		{
-			text.replace(QLatin1String("&"), QLatin1String(""));
-			KviCString szCommand;
-			if(KviIrcUrl::parse(text.toUtf8().data(), szCommand, KVI_IRCURL_CONTEXT_FIRSTFREE))
-			{
-				KviKvsScript::run(szCommand.ptr(), g_pApp->activeConsole());
-			}
+			g_pApp->connectToRecentServer(pAction, g_pApp->activeConsole());
 		}
 	}
 }

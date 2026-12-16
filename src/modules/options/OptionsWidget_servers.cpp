@@ -1561,10 +1561,15 @@ void OptionsWidget_servers::recentServersPopupClicked(QAction * pAction)
 		return;
 	}
 
-	selectBestServerByUrl(szItemText);
+	// the label may be a server description: the url and the server id are in the data
+	QStringList lData = pAction->data().toStringList();
+	if(lData.size() < 2)
+		return;
+
+	selectBestServerByUrl(lData.at(0), lData.at(1));
 }
 
-void OptionsWidget_servers::selectBestServerByUrl(const QString & szUrl)
+void OptionsWidget_servers::selectBestServerByUrl(const QString & szUrl, const QString & szId)
 {
 	if(szUrl.isEmpty())
 		return;
@@ -1602,6 +1607,14 @@ void OptionsWidget_servers::selectBestServerByUrl(const QString & szUrl)
 
 			if(!pServerData)
 				continue; // umphf...
+
+			// the exact server database entry
+			if(!szId.isEmpty() && KviQString::equalCI(pServerData->id(), szId))
+			{
+				pBestCandidate = pServer;
+				uIdx = uCount; // break the outer loop
+				break;         // break the inner loop
+			}
 
 			kvi_u32_t uScore = 0;
 

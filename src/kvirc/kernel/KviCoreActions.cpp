@@ -924,12 +924,7 @@ void KviConnectToServerAction::popupActivated(QAction * pAction)
 		}
 		else
 		{
-			KviCString szCommand;
-			QString szText = szItemText;
-			if(KviIrcUrl::parse(szText.toUtf8().data(), szCommand, KVI_IRCURL_CONTEXT_FIRSTFREE))
-			{
-				KviKvsScript::run(szCommand.ptr(), c);
-			}
+			g_pApp->connectToRecentServer(pAction, c);
 		}
 	}
 }
