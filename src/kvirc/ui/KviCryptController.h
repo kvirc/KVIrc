@@ -29,6 +29,7 @@
 #if defined(COMPILE_CRYPT_SUPPORT)
 #include "KviCryptEngineDescription.h"
 #include "KviCryptEngineManager.h"
+#include "KviCString.h"
 #include "KviTalListWidget.h"
 #include "KviWindowToolWidget.h"
 
@@ -46,10 +47,17 @@ class QWidget;
 class KVIRC_API KviCryptSessionInfo
 {
 public:
-	KviCryptEngine * m_pEngine;
+	KviCryptEngine * m_pEngine = nullptr;
 	QString m_szEngineName;
-	bool m_bDoEncrypt;
-	bool m_bDoDecrypt;
+	bool m_bDoEncrypt = false;
+	bool m_bDoDecrypt = false;
+	// The keys as the user typed them (empty if not set from the controller)
+	QString m_szEncryptKey;
+	QString m_szDecryptKey;
+	bool m_bEncryptKeyIsHex = false;
+	bool m_bDecryptKeyIsHex = false;
+	// The user@host of a query target, as known when the keys were set
+	QString m_szMask;
 };
 
 class KVIRC_API KviEngineListBoxItem : public KviTalListWidgetText
@@ -90,23 +98,29 @@ protected:
 	QLabel * m_pDecryptKeyLabel;
 	QLineEdit * m_pDecryptKeyEdit;
 	QCheckBox * m_pDecryptHexKeyCheck;
+	QCheckBox * m_pRememberCheck;
 	KviEngineListBoxItem * m_pLastItem;
 	KviCryptSessionInfo * m_pSessionInfo;
 private slots:
 	void enableCheckToggled(bool bChecked);
 	void engineHighlighted(QListWidgetItem * pItem, QListWidgetItem *);
 	void okClicked();
+	void savedKeysClicked();
 
 public:
 	KviCryptSessionInfo * getNewSessionInfo();
 	static KviCryptSessionInfo * allocateCryptSessionInfo();
 	static void destroyCryptSessionInfo(KviCryptSessionInfo ** ppInfo);
+	// Creates a session with an engine initialized with the engine name,
+	// flags and keys in the given info. Errors are printed in pWnd.
+	static KviCryptSessionInfo * createSessionInfo(KviWindow * pWnd, const KviCryptSessionInfo & settings);
 
 private:
 	void fillEngineList();
 	void noEnginesAvailable();
 	void enableWidgets(bool bEnabled);
-	bool initializeEngine(KviCryptEngine * pEngine);
+	static bool initializeEngine(KviCryptEngine * pEngine, const KviCryptSessionInfo & settings);
+	static KviCString keyData(const QString & szKey, bool bHex);
 signals:
 	void done();
 };

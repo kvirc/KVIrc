@@ -54,6 +54,7 @@
 #ifdef COMPILE_CRYPT_SUPPORT
 #include "KviCryptEngine.h"
 #include "KviCryptController.h"
+#include "KviCryptKeyManager.h"
 #endif //COMPILE_CRYPT_SUPPORT
 
 #include <set>
@@ -241,6 +242,11 @@ KviChannelWindow::KviChannelWindow(KviConsoleWindow * lpConsole, const QString &
 
 	if(KVI_OPTION_BOOL(KviOption_boolAutoLogChannels))
 		m_pIrcView->startLogging();
+
+#ifdef COMPILE_CRYPT_SUPPORT
+	// set up the encryption keys remembered for this window, if any
+	KviCryptKeyManager::instance()->restore(this);
+#endif
 
 	applyOptions();
 	m_joinTime = QDateTime::currentDateTime();

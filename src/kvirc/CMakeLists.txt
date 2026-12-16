@@ -27,6 +27,7 @@ set(kvirc_SRCS
 	ui/KviColorSelectionWindow.cpp
 	ui/KviConsoleWindow.cpp
 	ui/KviCryptController.cpp
+	ui/KviCryptKeyManager.cpp
 	ui/KviCtcpPageDialog.cpp
 	ui/KviCustomToolBar.cpp
 	ui/KviDebugWindow.cpp
