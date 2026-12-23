@@ -144,6 +144,12 @@ KviTopicWidget::KviTopicWidget(QWidget * par, KviChannelWindow * pChannel, const
 	KviTalToolTip::add(m_pDiscard, __tr2qs("Discard changes"));
 	connect(m_pDiscard, SIGNAL(clicked()), this, SLOT(discardClicked()));
 
+	// The macOS style reserves 12 pixels around push buttons in a layout: this widget is
+	// only one text line high, so that space would be taken away from the input editor
+	m_pHistory->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+	m_pAccept->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+	m_pDiscard->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+
 	// Stack topic label and input box widgets
 	m_pLabelAndInputBoxStack = new QStackedWidget(this);
 
