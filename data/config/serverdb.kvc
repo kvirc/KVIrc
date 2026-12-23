@@ -53,6 +53,13 @@ NServers=2
 0_SSL=true
 NServers=1
 Description=Italian%20Main%20Network
+[BashFail]
+0_Hostname=irc.bash.fail
+0_Description=BashFail:%20TLS
+0_Port=6697
+0_SSL=true
+NServers=1
+Description=Independent%20privacy-focused%20IRC%20network
 [Beyondirc]
 0_Hostname=irc.beyondirc.net
 0_Description=BeyondIRC:%20Random%20server
